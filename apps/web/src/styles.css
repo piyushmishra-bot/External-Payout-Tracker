@@ -1713,3 +1713,13 @@ table.hold-rt.hold-rt th:nth-child(4) { width: 124px; }
 .up-toggle u { text-underline-offset: 3px; }
 .up-toggle svg { color: var(--text-muted); }
 .txn-tabs .chip[aria-pressed="true"] { background: #eef2ff; color: var(--brand); border: 1px solid var(--brand); font-weight: 500; }
+
+/* Enter details: several bonds at once ("+ Add another bond") */
+.mf-bond { display: flex; flex-direction: column; gap: 16px; }
+.mf-bond.many + .mf-bond.many { padding-top: 16px; border-top: 1px solid var(--border, #e5e7eb); }
+.mf-bond-head { display: flex; align-items: center; justify-content: space-between; font-size: 14px; color: var(--text-title); }
+.mf-bond-head .link-btn { color: var(--danger, #dc2626); }
+.mf-more { display: flex; }
+.mf-another { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px dashed var(--brand); border-radius: 999px; background: none; color: var(--brand); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.mf-another:hover { background: color-mix(in srgb, var(--brand) 6%, transparent); }
+.mf-limit { font-size: 13px; color: var(--text-muted); }

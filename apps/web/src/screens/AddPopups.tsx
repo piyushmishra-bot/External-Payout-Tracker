@@ -67,33 +67,34 @@ export function TermsCheck({ checked, onChange, track }: { checked: boolean; onC
 }
 
 /**
- * Add one bond: same fields and checks as the template; saved to the user's holdings.
- * Used in the pop-up (Cancel / Add bond) and on the Add holdings page (page: labels on the left, T&C required).
+ * Add bonds by hand: same fields and checks as the template; saved to the user's holdings.
+ * Used in the pop-up (one bond, Cancel / Add bond) and on the Add holdings page (page: labels on the left, T&C required),
+ * where "+ Add another bond" adds more bonds so several can be saved at once.
  */
+type BondValues = { isin: string; issuer: string; on: string; yld: string; units: string; amount: string };
+type FieldErrors = Partial<Record<TemplateKey, string>>;
+const EMPTY: BondValues = { isin: '', issuer: '', on: '', yld: '', units: '', amount: '' };
+/** Most bonds in one go by hand; more than this is easier with the template. */
+export const MANUAL_MAX = 20;
+const FIELD: Record<keyof BondValues, TemplateKey> = { isin: 'isin', issuer: 'issuer', on: 'investedOn', yld: 'yield', units: 'units', amount: 'invested' };
+
 export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boolean }) {
   const { api, demo, toast, refresh, go } = useApp();
   const today = demo?.today ?? todayIST();
-  const [v, setV] = useState({ isin: '', issuer: '', on: '', yld: '', units: '', amount: '' });
+  const [list, setList] = useState<BondValues[]>([EMPTY]);
+  const [fes, setFes] = useState<FieldErrors[]>([{}]);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // Errors shown in red under each field.
-  const [fe, setFe] = useState<Partial<Record<TemplateKey, string>>>({});
-  // Same ISIN and date already saved: ask to replace it or keep both.
-  const [dupe, setDupe] = useState(false);
-  const FIELD: Record<keyof typeof v, TemplateKey> = { isin: 'isin', issuer: 'issuer', on: 'investedOn', yld: 'yield', units: 'units', amount: 'invested' };
-  const set = (k: keyof typeof v) => (e: React.ChangeEvent<HTMLInputElement>) => (setDupe(false), setFe({ ...fe, [FIELD[k]]: undefined }), setV({ ...v, [k]: e.target.value }));
-  const cls = (k: TemplateKey) => `input ${fe[k] ? 'err' : ''}`;
-  const msg = (k: TemplateKey) =>
-    fe[k] ? (
-      <span className="field-err" role="alert">
-        {fe[k]}
-      </span>
-    ) : null;
-  /** Checks every field (not just the first wrong one): a field that fails is swapped for a valid example and checked again. */
-  const check = () => {
-    const vals = [v.isin.trim(), v.issuer, v.units, v.amount.replace(/,/g, ''), v.on ? formatDateNumeric(v.on) : '', v.yld];
-    const out: Partial<Record<TemplateKey, string>> = {};
+  // Bonds already saved with the same ISIN and date: ask to replace them or keep both.
+  const [dupes, setDupes] = useState<{ isin: string; acquiredOn: string }[]>([]);
+  const many = list.length > 1;
+
+  const grid = (v: BondValues) => [v.isin.trim(), v.issuer, v.units, v.amount.replace(/,/g, ''), v.on ? formatDateNumeric(v.on) : '', v.yld];
+  /** Checks every field of one bond (not just the first wrong one): a field that fails is swapped for a valid example and checked again. */
+  const check = (v: BondValues) => {
+    const vals = grid(v);
+    const out: FieldErrors = {};
     for (let i = 0; i < TEMPLATE_COLUMNS.length; i++) {
       const p = templateFromGrid([TEMPLATE_COLUMNS.map((c) => c.header), vals], today).problems[0];
       if (!p?.field) break;
@@ -104,41 +105,70 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
     return out;
   };
 
+  const update = (i: number, k: keyof BondValues, value: string) => {
+    setDupes([]);
+    setErr(null);
+    setFes(fes.map((f, j) => (j === i ? { ...f, [FIELD[k]]: undefined } : f)));
+    setList(list.map((v, j) => (j === i ? { ...v, [k]: value } : v)));
+  };
+  const addAnother = () => {
+    if (list.length >= MANUAL_MAX) return;
+    setDupes([]);
+    setList([...list, EMPTY]);
+    setFes([...fes, {}]);
+    // Focus the new bond's ISIN once it is on screen.
+    setTimeout(() => document.getElementById(`ma-isin-${list.length}`)?.focus(), 0);
+  };
+  const remove = (i: number) => {
+    setDupes([]);
+    setList(list.filter((_, j) => j !== i));
+    setFes(fes.filter((_, j) => j !== i));
+  };
+
   const save = async (how?: 'replace' | 'new') => {
     setErr(null);
-    const errs = check();
-    setFe(errs);
-    if (Object.keys(errs).length) return;
+    const errs = list.map(check);
+    setFes(errs);
+    const bad = errs.findIndex((e) => Object.keys(e).length);
+    if (bad >= 0) {
+      document.getElementById(`ma-isin-${bad}`)?.closest('.mf-bond')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
     if (page && !agree) return setErr('Please accept the Terms & Conditions to continue.');
-    const parsed = templateFromGrid(
-      [TEMPLATE_COLUMNS.map((c) => c.header), [v.isin.trim(), v.issuer, v.units, v.amount.replace(/,/g, ''), v.on ? formatDateNumeric(v.on) : '', v.yld]],
-      today,
-    );
-    const r = parsed.rows[0];
+    // All bonds parsed together, like a file: the same ISIN and date entered twice are combined.
+    const rows = templateFromGrid([TEMPLATE_COLUMNS.map((c) => c.header), ...list.map(grid)], today).rows;
     setBusy(true);
     try {
+      let matched = dupes;
       if (!how) {
         const ov = await api.overview('all');
         const first = ov.portfolios[0]?.id;
-        const same = [...ov.holdings.map((h: any) => ({ pid: h.portfolioId, isin: h.isin, on: h.investedOn })), ...ov.awaiting.map((a: any) => ({ pid: a.portfolioId, isin: a.isin, on: a.investedOn }))].some(
-          (x) => x.pid === first && x.isin === r.isin && x.on === r.acquiredOn,
-        );
-        if (same) {
-          setDupe(true);
+        const savedLots = [...ov.holdings.map((h: any) => ({ pid: h.portfolioId, isin: h.isin, on: h.investedOn })), ...ov.awaiting.map((a: any) => ({ pid: a.portfolioId, isin: a.isin, on: a.investedOn }))];
+        matched = rows.filter((r) => savedLots.some((x) => x.pid === first && x.isin === r.isin && x.on === r.acquiredOn)).map((r) => ({ isin: r.isin, acquiredOn: r.acquiredOn }));
+        if (matched.length) {
+          setDupes(matched);
           return;
         }
       }
       await api.consent();
-      const draft = await api.manual([{ isin: r.isin, nameHint: r.issuerName, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield }]);
-      const row = draft.rows[0];
+      const draft = await api.manual(rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
       await api.commit(draft.importId, {
-        rows: [{ isin: r.isin, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield, issuerName: r.issuerName, notify: row?.status === 'awaiting' || undefined }],
+        rows: rows.map((r) => ({
+          isin: r.isin,
+          units: r.units,
+          investedAmount: r.investedAmount,
+          acquiredOn: r.acquiredOn,
+          purchaseYield: r.purchaseYield,
+          issuerName: r.issuerName,
+          notify: draft.rows.find((d) => d.isin === r.isin)?.status === 'awaiting' || undefined,
+        })),
         mode: 'append',
         newHolding: how === 'new' || undefined,
-        replaceLots: how === 'replace' ? [{ isin: r.isin, acquiredOn: r.acquiredOn }] : [],
+        replaceLots: how === 'replace' ? matched : [],
         ownership: { kind: 'self' },
       });
-      toast(how === 'replace' ? 'Holding updated' : 'Holding added');
+      const n = rows.length;
+      toast(how === 'replace' ? (n === 1 ? 'Holding updated' : 'Holdings updated') : n === 1 ? 'Holding added' : `${n} bonds added`);
       refresh();
       onClose?.();
       go({ name: 'external' });
@@ -149,90 +179,48 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
     }
   };
 
+  const label = busy ? 'Saving…' : many ? `Add ${list.length} bonds` : 'Add bond';
+
   return (
     <div className={`mf ${page ? 'mf-page' : ''}`}>
-      <div className="mf-grid">
-        <div className="field">
-          <label htmlFor="ma-isin">ISIN</label>
-          <div className="mf-in">
-            <input
-              id="ma-isin"
-              className={cls('isin')}
-              aria-invalid={!!fe.isin}
-              placeholder="E.g. INE583D08081"
-              autoComplete="off"
-              maxLength={12}
-              value={v.isin}
-              onChange={(e) => (setDupe(false), setFe({ ...fe, isin: undefined }), setV({ ...v, isin: e.target.value.toUpperCase().replace(/\s/g, '') }))}
-              onBlur={() => v.isin && !isValidIsin(v.isin) && setFe({ ...fe, isin: 'Please enter a valid ISIN' })}
-            />
-            {msg('isin')}
-          </div>
+      {list.map((v, i) => (
+        <BondFields key={i} i={i} v={v} fe={fes[i] ?? {}} today={today} many={many} onChange={(k, value) => update(i, k, value)} onError={(k, m) => setFes(fes.map((f, j) => (j === i ? { ...f, [k]: m } : f)))} onRemove={() => remove(i)} />
+      ))}
+      {page && (
+        <div className="mf-more">
+          {list.length < MANUAL_MAX ? (
+            <button type="button" className="mf-another" onClick={addAnother} data-track="manual_add_another">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z" fill="currentColor" />
+              </svg>
+              Add another bond
+            </button>
+          ) : (
+            <span className="mf-limit">You can add up to {MANUAL_MAX} bonds at a time. For more, please upload a file.</span>
+          )}
         </div>
-        <div className="field">
-          <label htmlFor="ma-iss">Issuer name</label>
-          <div className="mf-in">
-            <input id="ma-iss" className={cls('issuer')} aria-invalid={!!fe.issuer} placeholder="E.g. UGRO Capital" autoComplete="off" maxLength={ISSUER_NAME_MAX} value={v.issuer} onChange={set('issuer')} />
-            {msg('issuer')}
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="ma-units">Units</label>
-          <div className="mf-in">
-            <input id="ma-units" className={cls('units')} aria-invalid={!!fe.units} inputMode="numeric" placeholder="Enter number of units" value={v.units} onChange={set('units')} />
-            {msg('units')}
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="ma-amt">Investment amount</label>
-          <div className="mf-in">
-            <span className="adorn">
-              <span className="adorn-pre" aria-hidden="true">
-                ₹
-              </span>
-              <input id="ma-amt" className={cls('invested')} aria-invalid={!!fe.invested} inputMode="decimal" placeholder="Enter amount" value={v.amount} onChange={set('amount')} />
-            </span>
-            {msg('invested')}
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="ma-on">Date of investment</label>
-          <div className="mf-in">
-            <input id="ma-on" className={cls('investedOn')} aria-invalid={!!fe.investedOn} type="date" max={today} value={v.on} onChange={set('on')} />
-            {msg('investedOn')}
-          </div>
-        </div>
-        <div className="field">
-          <label htmlFor="ma-yld">Yield</label>
-          <div className="mf-in">
-            <span className="adorn">
-              <input id="ma-yld" className={cls('yield')} aria-invalid={!!fe.yield} inputMode="decimal" placeholder="E.g. 10.5" value={v.yld} onChange={set('yld')} />
-              <span className="adorn-post" aria-hidden="true">
-                %
-              </span>
-            </span>
-            {msg('yield')}
-          </div>
-        </div>
-      </div>
+      )}
       {page && <TermsCheck checked={agree} onChange={(b) => (setAgree(b), setErr(null))} track="manual_tnc" />}
       {err && (
         <span className="field-err" role="alert">
           {err}
         </span>
       )}
-      {dupe ? (
+      {dupes.length > 0 ? (
         <>
           <div className="dupe-head" role="status">
-            <b>This bond is already in your holdings</b>
-            <span>You have already added this bond with the same date of investment. What would you like to do?</span>
+            <b>{dupes.length === 1 ? 'This bond is' : `${dupes.length} bonds are`} already in your holdings</b>
+            <span>
+              You have already added {dupes.length === 1 ? 'this bond' : 'these bonds'} with the same date of investment
+              {many ? ` (${dupes.map((d) => d.isin).join(', ')})` : ''}. What would you like to do?
+            </span>
           </div>
-          <DupeChoices many={false} busy={busy} onReplace={() => save('replace')} onKeep={() => save('new')} onCancel={() => setDupe(false)} track="manual" />
+          <DupeChoices many={dupes.length > 1} busy={busy} onReplace={() => save('replace')} onKeep={() => save('new')} onCancel={() => setDupes([])} track="manual" />
         </>
       ) : page ? (
         <div className="mf-actions">
           <button className="btn btn-primary mf-add" onClick={() => save()} disabled={busy || !agree} data-track="manual_add_bond_page">
-            {busy ? 'Saving…' : 'Add bond'}
+            {label}
           </button>
         </div>
       ) : (
@@ -241,10 +229,117 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
             Cancel
           </button>
           <button className="btn btn-primary" onClick={() => save()} disabled={busy} data-track="manual_add_bond">
-            {busy ? 'Saving…' : 'Add bond'}
+            {label}
           </button>
         </div>
       )}
+    </div>
+  );
+}
+
+/** One bond's six fields; with more than one bond, a "Bond N" title and Remove. */
+function BondFields({
+  i,
+  v,
+  fe,
+  today,
+  many,
+  onChange,
+  onError,
+  onRemove,
+}: {
+  i: number;
+  v: BondValues;
+  fe: FieldErrors;
+  today: string;
+  many: boolean;
+  onChange: (k: keyof BondValues, value: string) => void;
+  onError: (k: TemplateKey, message: string) => void;
+  onRemove: () => void;
+}) {
+  const id = (f: string) => `ma-${f}-${i}`;
+  const cls = (k: TemplateKey) => `input ${fe[k] ? 'err' : ''}`;
+  const msg = (k: TemplateKey) =>
+    fe[k] ? (
+      <span className="field-err" role="alert">
+        {fe[k]}
+      </span>
+    ) : null;
+  const set = (k: keyof BondValues) => (e: React.ChangeEvent<HTMLInputElement>) => onChange(k, e.target.value);
+  return (
+    <div className={`mf-bond ${many ? 'many' : ''}`} role={many ? 'group' : undefined} aria-label={many ? `Bond ${i + 1}` : undefined}>
+      {many && (
+        <div className="mf-bond-head">
+          <b>Bond {i + 1}</b>
+          <button type="button" className="link-btn" onClick={onRemove} data-track="manual_remove_bond">
+            Remove
+          </button>
+        </div>
+      )}
+      <div className="mf-grid">
+        <div className="field">
+          <label htmlFor={id('isin')}>ISIN</label>
+          <div className="mf-in">
+            <input
+              id={id('isin')}
+              className={cls('isin')}
+              aria-invalid={!!fe.isin}
+              placeholder="E.g. INE583D08081"
+              autoComplete="off"
+              maxLength={12}
+              value={v.isin}
+              onChange={(e) => onChange('isin', e.target.value.toUpperCase().replace(/\s/g, ''))}
+              onBlur={() => v.isin && !isValidIsin(v.isin) && onError('isin', 'Please enter a valid ISIN')}
+            />
+            {msg('isin')}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={id('iss')}>Issuer name</label>
+          <div className="mf-in">
+            <input id={id('iss')} className={cls('issuer')} aria-invalid={!!fe.issuer} placeholder="E.g. UGRO Capital" autoComplete="off" maxLength={ISSUER_NAME_MAX} value={v.issuer} onChange={set('issuer')} />
+            {msg('issuer')}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={id('units')}>Units</label>
+          <div className="mf-in">
+            <input id={id('units')} className={cls('units')} aria-invalid={!!fe.units} inputMode="numeric" placeholder="Enter number of units" value={v.units} onChange={set('units')} />
+            {msg('units')}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={id('amt')}>Investment amount</label>
+          <div className="mf-in">
+            <span className="adorn">
+              <span className="adorn-pre" aria-hidden="true">
+                ₹
+              </span>
+              <input id={id('amt')} className={cls('invested')} aria-invalid={!!fe.invested} inputMode="decimal" placeholder="Enter amount" value={v.amount} onChange={set('amount')} />
+            </span>
+            {msg('invested')}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={id('on')}>Date of investment</label>
+          <div className="mf-in">
+            <input id={id('on')} className={cls('investedOn')} aria-invalid={!!fe.investedOn} type="date" max={today} value={v.on} onChange={set('on')} />
+            {msg('investedOn')}
+          </div>
+        </div>
+        <div className="field">
+          <label htmlFor={id('yld')}>Yield</label>
+          <div className="mf-in">
+            <span className="adorn">
+              <input id={id('yld')} className={cls('yield')} aria-invalid={!!fe.yield} inputMode="decimal" placeholder="E.g. 10.5" value={v.yld} onChange={set('yld')} />
+              <span className="adorn-post" aria-hidden="true">
+                %
+              </span>
+            </span>
+            {msg('yield')}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

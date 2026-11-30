@@ -159,7 +159,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           </span>
           <span className="add-mode-t">
             <b>Enter details</b>
-            <span>Add one bond by typing its details.</span>
+            <span>Type in your bond details, one or more bonds at a time.</span>
           </span>
           <span className="add-mode-radio" aria-hidden="true" />
         </button>
