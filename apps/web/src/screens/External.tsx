@@ -197,7 +197,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'How do I add my bonds?',
-    a: 'Click Add external holdings and choose one of the following, Enter details, to type the ISIN, issuer name, date of investment, yield, units and investment amount for each bond; or Upload a file, to upload our Excel or CSV template with one bond per row. If you have a broker statement or screenshot instead, share it with us and we will add your holdings within 24 hours.',
+    a: 'Click Add external holdings and choose one of the following, Enter details, to type the ISIN, issuer name, date of investment, yield, units and investment amount for each bond; or Upload a file, to upload our Excel template with one bond per row. If you have a broker statement or screenshot instead, share it with us and we will add your holdings within 24 hours.',
   },
   {
     q: 'Where do the payout dates and amounts come from?',
@@ -255,7 +255,7 @@ function EmptyState() {
       </div>
       <div className="ep-steps">
         {[
-          { ic: 'download-2-line', t: 'Download template', d: 'Download the Excel or CSV template.' },
+          { ic: 'download-2-line', t: 'Download template', d: 'Download the Excel template.' },
           { ic: 'table', t: 'Fill in your bonds', d: 'Enter your investment details in the template.' },
           { ic: 'stack-line', t: 'Upload external holdings', d: 'View your investments in one place.' },
         ].map((st, n) => (

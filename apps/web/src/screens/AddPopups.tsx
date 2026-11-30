@@ -25,7 +25,7 @@ export function AddChooser({ onManual, onUpload, onClose }: { onManual: () => vo
         </button>
       </div>
       <div className="add-foot">
-        <span className="add-note">Use our Excel or CSV template, or share your own file · Max. 4 MB</span>
+        <span className="add-note">Use our Excel template, or share your own file · Max. 4 MB</span>
       </div>
     </Sheet>
   );
