@@ -9,7 +9,7 @@ import type { ISODate } from './types';
  */
 export const TEMPLATE_COLUMNS = [
   { key: 'isin', header: 'ISIN', example: 'INE583D08081', note: '12 characters, e.g. INE583D08081' },
-  { key: 'issuer', header: 'Issuer name', example: 'UGRO Capital Limited', note: 'Company that issued the bond' },
+  { key: 'issuer', header: 'Issuer name', example: 'UGRO Capital Limited', note: 'Company that issued the bond (optional: filled in from our bond data when left blank)' },
   { key: 'units', header: 'Units', example: '2', note: 'Whole number of units (bonds/debentures) you hold' },
   { key: 'invested', header: 'Investment amount (₹)', example: '199500', note: 'Total amount you paid for these units' },
   { key: 'investedOn', header: 'Date of investment', example: '10/11/2026', note: 'dd/mm/yyyy' },
@@ -94,7 +94,8 @@ export function templateFromGrid(grid: unknown[][], today: ISODate): { rows: Tem
   const head = grid[hi].map(norm);
   const col = {} as Record<TemplateKey, number>;
   for (const c of TEMPLATE_COLUMNS) col[c.key] = ALIASES[c.key].map((a) => head.indexOf(a)).find((i) => i >= 0) ?? -1;
-  const missing = TEMPLATE_COLUMNS.filter((c) => col[c.key] < 0).map((c) => c.header);
+  // Issuer name is optional, so a file without that column is fine.
+  const missing = TEMPLATE_COLUMNS.filter((c) => c.key !== 'issuer' && col[c.key] < 0).map((c) => c.header);
   if (missing.length) return { rows: [], merged: [], problems: [{ row: hi + 1, message: `Missing columns: ${missing.join(', ')}. Please use the downloaded template.` }] };
 
   const rows: TemplateRow[] = [];
@@ -113,8 +114,8 @@ export function templateFromGrid(grid: unknown[][], today: ISODate): { rows: Tem
         'isin',
         'Please enter a valid ISIN',
       );
-    const issuerName = str('issuer').replace(/\s+/g, ' ');
-    if (issuerName.length < 2) return bad('issuer', 'Please enter the issuer name');
+    // Optional: the bond's own issuer name is shown when we have the bond; blank otherwise until its details arrive.
+    const issuerName = col.issuer < 0 ? '' : str('issuer').replace(/\s+/g, ' ');
     if (issuerName.length > ISSUER_NAME_MAX) return bad('issuer', `Issuer name must be ${ISSUER_NAME_MAX} characters or less`);
     const units = num(get('units'));
     if (!(Number.isInteger(units) && units > 0)) return bad('units', 'Units must be a whole number greater than 0');

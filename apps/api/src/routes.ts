@@ -490,7 +490,7 @@ export async function registerRoutes(app: FastifyInstance, c: Container) {
           .array(
             z.object({
               isin: z.string().length(12),
-              issuerName: z.string().trim().min(2).max(ISSUER_NAME_MAX),
+              issuerName: z.string().trim().max(ISSUER_NAME_MAX).optional(),
               units: z.number().int().positive(),
               investedAmount: z.number().positive(),
               acquiredOn: isoDate,
@@ -502,7 +502,7 @@ export async function registerRoutes(app: FastifyInstance, c: Container) {
       })
       .parse(req.body);
     const userId = await c.holdings.assistedUser(id);
-    const draft = await c.imports.manual(userId, b.rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
+    const draft = await c.imports.manual(userId, b.rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName || undefined, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
     const bad = draft.rows.filter((r) => r.status === 'bad_isin' || r.status === 'needs_units');
     if (bad.length) throw new HttpError(400, 'invalid_rows', `Please check these ISINs: ${bad.map((r) => r.isin ?? '?').join(', ')}`);
     const res = await c.holdings.commit(

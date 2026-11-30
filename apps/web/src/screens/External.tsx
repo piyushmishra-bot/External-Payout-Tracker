@@ -409,7 +409,9 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
                         {nm}
                       </span>
                       <span className="inv-isin">
-                        {a.isin} <span className="muted-tag">Details awaited</span>
+                        {/* No issuer name entered: the ISIN is already the title, so it is not repeated. */}
+                        {nm !== a.isin && `${a.isin} `}
+                        <span className="muted-tag">Details awaited</span>
                       </span>
                     </span>
                     <span className="inv-end">

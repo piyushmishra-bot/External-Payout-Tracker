@@ -145,7 +145,7 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
     try {
       // The same bond (ISIN) bought again is added as another purchase of it; no replace prompt.
       await api.consent();
-      const draft = await api.manual(rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
+      const draft = await api.manual(rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName || undefined, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
       await api.commit(draft.importId, {
         rows: rows.map((r) => ({
           isin: r.isin,
@@ -153,7 +153,7 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
           investedAmount: r.investedAmount,
           acquiredOn: r.acquiredOn,
           purchaseYield: r.purchaseYield,
-          issuerName: r.issuerName,
+          issuerName: r.issuerName || undefined,
           notify: draft.rows.find((d) => d.isin === r.isin)?.status === 'awaiting' || undefined,
         })),
         mode: 'append',
@@ -294,7 +294,7 @@ export function BondFields({
         <div className="field">
           <label htmlFor={id('iss')}>Issuer name</label>
           <div className="mf-in">
-            <input id={id('iss')} className={cls('issuer')} aria-invalid={!!fe.issuer} placeholder="E.g. UGRO Capital" autoComplete="off" maxLength={ISSUER_NAME_MAX} value={v.issuer} onChange={set('issuer')} />
+            <input id={id('iss')} className={cls('issuer')} aria-invalid={!!fe.issuer} placeholder="Optional, e.g. UGRO Capital" autoComplete="off" maxLength={ISSUER_NAME_MAX} value={v.issuer} onChange={set('issuer')} />
             {msg('issuer')}
           </div>
         </div>

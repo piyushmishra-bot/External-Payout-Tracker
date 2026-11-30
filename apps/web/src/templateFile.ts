@@ -36,7 +36,7 @@ export async function downloadTemplateXlsx() {
   const help = wb.addWorksheet('Instructions');
   help.columns = [{ width: 26 }, { width: 70 }, { width: 24 }, { width: 20 }];
   help.addRow(['How to fill the Holdings sheet']).font = { bold: true, size: 13 };
-  help.addRow(['One row per bond, starting on row 2 of the Holdings sheet. Keep the header row as it is. All five columns are required.']);
+  help.addRow(['One row per bond, starting on row 2 of the Holdings sheet. Keep the header row as it is. Issuer name is optional; the other five columns are required.']);
   help.addRow([]);
   help.addRow(['Column', 'What to enter']).font = { bold: true };
   for (const c of TEMPLATE_COLUMNS) help.addRow([c.header, c.note]);

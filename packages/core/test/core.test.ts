@@ -318,6 +318,15 @@ describe('holdings template (ISIN, Units, Investment amount, Date of investment,
     expect(rows).toEqual([{ row: 2, isin: 'INE134E07ED4', issuerName: 'Power Finance Corporation', units: 2, investedAmount: 20100, acquiredOn: '2026-11-01', purchaseYield: 5.4 }]);
   });
 
+  it('issuer name is optional: a blank cell, or no Issuer name column at all', () => {
+    const blank = templateFromGrid([head, ['INE134E07ED4', '', '2', '20100', '01/11/2026', '5.4']], T);
+    expect(blank.problems).toEqual([]);
+    expect(blank.rows[0]).toMatchObject({ isin: 'INE134E07ED4', issuerName: '', units: 2 });
+    const noCol = templateFromGrid([head.filter((h) => h !== 'Issuer name'), ['INE134E07ED4', '2', '20100', '01/11/2026', '5.4']], T);
+    expect(noCol.problems).toEqual([]);
+    expect(noCol.rows[0]).toMatchObject({ isin: 'INE134E07ED4', issuerName: '', investedAmount: 20100 });
+  });
+
   it('keeps a row even when it matches the instructions example exactly (it is the user’s own data)', () => {
     expect(templateFromGrid([head, example], T).rows[0]).toMatchObject({ isin: example[0], issuerName: example[1], units: Number(example[2]), purchaseYield: Number(example[5]) });
   });
@@ -329,9 +338,10 @@ describe('holdings template (ISIN, Units, Investment amount, Date of investment,
       [head, good, r({ 0: 'INE134E07ED5' }), r({ 0: o, 2: '2.5' }), r({ 0: o, 3: '0' }), r({ 0: o, 4: '' }), r({ 0: o, 4: '31/02/2026' }), r({ 0: o, 4: '01/01/2027' }), r({ 0: o, 5: '' }), r({ 0: o, 5: '75' }), r({ 0: o, 1: '' })],
       T,
     );
-    expect(rows).toHaveLength(1);
+    // Row 11 has no issuer name: that is optional, so the row is kept.
+    expect(rows.map((x) => x.row)).toEqual([2, 11]);
     expect(problems.map((p) => [p.row, p.field])).toEqual([
-      [3, 'isin'], [4, 'units'], [5, 'invested'], [6, 'investedOn'], [7, 'investedOn'], [8, 'investedOn'], [9, 'yield'], [10, 'yield'], [11, 'issuer'],
+      [3, 'isin'], [4, 'units'], [5, 'invested'], [6, 'investedOn'], [7, 'investedOn'], [8, 'investedOn'], [9, 'yield'], [10, 'yield'],
     ]);
   });
 

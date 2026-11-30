@@ -478,7 +478,7 @@ function AddForVisitor({ adminKey, request, onClose, onDone }: { adminKey: strin
     setBusy(true);
     setErr(null);
     try {
-      const rows = parsed.rows.map((r) => ({ isin: r.isin, issuerName: r.issuerName, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield }));
+      const rows = parsed.rows.map((r) => ({ isin: r.isin, issuerName: r.issuerName || undefined, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield }));
       const res = await fetch(`${API}/admin/assisted/${request.id}/holdings`, { method: 'POST', headers: { 'x-admin-token': adminKey, 'content-type': 'application/json' }, body: JSON.stringify({ rows }) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.message ?? 'Could not add the holdings.');

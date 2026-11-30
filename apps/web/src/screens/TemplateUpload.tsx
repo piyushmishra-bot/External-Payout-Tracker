@@ -50,7 +50,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
     let loaded: Loaded = { name, rows: [], problems: parsed.problems, merged: parsed.merged };
     if (parsed.rows.length) {
       // Match against our bond data: known bonds come back with their terms, others as "awaiting".
-      const draft = await api.manual(parsed.rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
+      const draft = await api.manual(parsed.rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName || undefined, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
       loaded = { ...loaded, importId: draft.importId, rows: draft.rows };
     }
     setFile(loaded);
