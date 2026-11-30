@@ -1048,24 +1048,32 @@ export function InvestmentSheet({ isin, initial, today, onClose, onSave, intro, 
       </div>
       <div className="grid2">
         <div className="field">
-          <label htmlFor="sdate">Date of investment</label>
+          <label htmlFor="sdate">
+            Date of investment<span className="req" aria-hidden="true">*</span>
+          </label>
           <input id="sdate" type="date" className={cls(bad.on)} max={today} value={on} onChange={(e) => setOn(e.target.value)} />
           {fieldErr('on')}
         </div>
         <div className="field">
-          <label htmlFor="su">Units</label>
+          <label htmlFor="su">
+            Units<span className="req" aria-hidden="true">*</span>
+          </label>
           <input id="su" className={cls(bad.units)} inputMode="numeric" placeholder="E.g. 5" value={units} onChange={(e) => setUnits(e.target.value.replace(/[^\d]/g, ''))} />
           {fieldErr('units')}
         </div>
       </div>
       <div className="grid2">
         <div className="field">
-          <label htmlFor="samt">Investment amount (₹)</label>
+          <label htmlFor="samt">
+            Investment amount (₹)<span className="req" aria-hidden="true">*</span>
+          </label>
           <input id="samt" className={cls(bad.amount)} inputMode="decimal" placeholder="E.g. 50,250" value={amount} onChange={num(setAmount, 2)} />
           {fieldErr('amount')}
         </div>
         <div className="field">
-          <label htmlFor="syld">Yield (% p.a.)</label>
+          <label htmlFor="syld">
+            Yield (% p.a.)<span className="req" aria-hidden="true">*</span>
+          </label>
           <input id="syld" className={cls(bad.yld)} inputMode="decimal" placeholder="E.g. 10.25" value={yld} onChange={num(setYld, 3)} />
           {fieldErr('yld')}
         </div>

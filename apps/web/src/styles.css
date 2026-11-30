@@ -1749,3 +1749,6 @@ table.tpl-rt.tpl-rt tr.tpl-edit td { padding: 16px 24px; white-space: normal; ba
 .tpl-edit-acts .tpl-remove { margin-right: auto; align-self: center; color: #dc2626; }
 .tpl-hint { margin-top: -8px; font-size: 13px; color: var(--text-muted); }
 
+
+/* Required field mark */
+.req { margin-left: 2px; color: #dc2626; }

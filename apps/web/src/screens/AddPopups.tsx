@@ -220,6 +220,18 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
 }
 
 /** One bond's six fields; with more than one bond, a "Bond N" title and Remove. */
+/**
+ * Number fields take numbers only: letters and other characters are dropped as they are typed or pasted.
+ * Units: whole numbers. Investment amount: up to 2 decimals (commas in a pasted "1,00,000" are dropped). Yield: up to 2 decimals.
+ */
+export function numbersOnly(k: keyof BondValues, raw: string): string {
+  if (k === 'units') return raw.replace(/\D/g, '').slice(0, 9);
+  if (k !== 'amount' && k !== 'yld') return raw;
+  const [int, ...rest] = raw.replace(/[^\d.]/g, '').split('.');
+  const dec = rest.join('').slice(0, 2);
+  return int.slice(0, k === 'yld' ? 3 : 12) + (rest.length ? `.${dec}` : '');
+}
+
 export function BondFields({
   i,
   v,
@@ -247,7 +259,7 @@ export function BondFields({
         {fe[k]}
       </span>
     ) : null;
-  const set = (k: keyof BondValues) => (e: React.ChangeEvent<HTMLInputElement>) => onChange(k, e.target.value);
+  const set = (k: keyof BondValues) => (e: React.ChangeEvent<HTMLInputElement>) => onChange(k, numbersOnly(k, e.target.value));
   return (
     <div className={`mf-bond ${many ? 'many' : ''}`} role={many ? 'group' : undefined} aria-label={many ? `Bond ${i + 1}` : undefined}>
       {many && (
@@ -260,12 +272,15 @@ export function BondFields({
       )}
       <div className="mf-grid">
         <div className="field">
-          <label htmlFor={id('isin')}>ISIN</label>
+          <label htmlFor={id('isin')}>
+            ISIN<span className="req" aria-hidden="true">*</span>
+          </label>
           <div className="mf-in">
             <input
               id={id('isin')}
               className={cls('isin')}
               aria-invalid={!!fe.isin}
+              aria-required="true"
               placeholder="E.g. INE583D08081"
               autoComplete="off"
               maxLength={12}
@@ -284,36 +299,44 @@ export function BondFields({
           </div>
         </div>
         <div className="field">
-          <label htmlFor={id('units')}>Units</label>
+          <label htmlFor={id('units')}>
+            Units<span className="req" aria-hidden="true">*</span>
+          </label>
           <div className="mf-in">
-            <input id={id('units')} className={cls('units')} aria-invalid={!!fe.units} inputMode="numeric" placeholder="Enter number of units" value={v.units} onChange={set('units')} />
+            <input id={id('units')} className={cls('units')} aria-invalid={!!fe.units} aria-required="true" inputMode="numeric" placeholder="Enter number of units" value={v.units} onChange={set('units')} />
             {msg('units')}
           </div>
         </div>
         <div className="field">
-          <label htmlFor={id('amt')}>Investment amount</label>
+          <label htmlFor={id('amt')}>
+            Investment amount<span className="req" aria-hidden="true">*</span>
+          </label>
           <div className="mf-in">
             <span className="adorn">
               <span className="adorn-pre" aria-hidden="true">
                 ₹
               </span>
-              <input id={id('amt')} className={cls('invested')} aria-invalid={!!fe.invested} inputMode="decimal" placeholder="Enter amount" value={v.amount} onChange={set('amount')} />
+              <input id={id('amt')} className={cls('invested')} aria-invalid={!!fe.invested} aria-required="true" inputMode="decimal" placeholder="Enter amount" value={v.amount} onChange={set('amount')} />
             </span>
             {msg('invested')}
           </div>
         </div>
         <div className="field">
-          <label htmlFor={id('on')}>Date of investment</label>
+          <label htmlFor={id('on')}>
+            Date of investment<span className="req" aria-hidden="true">*</span>
+          </label>
           <div className="mf-in">
-            <input id={id('on')} className={cls('investedOn')} aria-invalid={!!fe.investedOn} type="date" max={today} value={v.on} onChange={set('on')} />
+            <input id={id('on')} className={cls('investedOn')} aria-invalid={!!fe.investedOn} aria-required="true" type="date" max={today} value={v.on} onChange={set('on')} />
             {msg('investedOn')}
           </div>
         </div>
         <div className="field">
-          <label htmlFor={id('yld')}>Yield</label>
+          <label htmlFor={id('yld')}>
+            Yield<span className="req" aria-hidden="true">*</span>
+          </label>
           <div className="mf-in">
             <span className="adorn">
-              <input id={id('yld')} className={cls('yield')} aria-invalid={!!fe.yield} inputMode="decimal" placeholder="E.g. 10.5" value={v.yld} onChange={set('yld')} />
+              <input id={id('yld')} className={cls('yield')} aria-invalid={!!fe.yield} aria-required="true" inputMode="decimal" placeholder="E.g. 10.5" value={v.yld} onChange={set('yld')} />
               <span className="adorn-post" aria-hidden="true">
                 %
               </span>
