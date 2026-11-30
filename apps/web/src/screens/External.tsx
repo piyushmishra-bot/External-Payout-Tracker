@@ -354,7 +354,7 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
                   lots.length === 1
                     ? { id: h.id, isin: h.isin, name: h.name, units: h.units, acquiredOn: h.investedOn ?? undefined, investedAmount: h.investedAmount ?? undefined, purchaseYield: h.purchaseYield ?? undefined }
                     : { id: h.id, isin: h.isin, name: h.name, units, ids: lots.map((x) => x.id) };
-                const open = () => go({ name: 'bond', id: h.id });
+                const open = () => go({ name: 'bond', id: h.isin });
                 return (
                   <div
                     key={h.isin}

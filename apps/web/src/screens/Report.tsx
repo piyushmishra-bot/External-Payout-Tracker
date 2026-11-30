@@ -385,7 +385,7 @@ function Breakdown({ rows, future, colorOf }: { rows: { p: PortfolioDto; hs: Hol
                 {r.hs.map((h) => {
                   const nx = future.find((e) => e.holdingId === h.id);
                   return (
-                    <div key={h.id} className="b tap" role="button" tabIndex={0} onClick={() => go({ name: 'bond', id: h.id })}>
+                    <div key={h.id} className="b tap" role="button" tabIndex={0} onClick={() => go({ name: 'bond', id: h.isin })}>
                       <span>
                         <b>{h.name}</b>
                         <span className="sub">

@@ -22,7 +22,8 @@ export function BondScreen({ id }: { id: string }) {
   const pays = useLoad(() => api.payouts({}), []);
   const [open, setOpen] = useState<string | null>(null);
   const [showPast, setShowPast] = useState(false);
-  const h = ov.data?.holdings.find((x) => x.id === id);
+  // Opened by ISIN (one page per bond, whatever purchases it has); older links by a purchase id still work.
+  const h = ov.data?.holdings.find((x) => x.isin === id) ?? ov.data?.holdings.find((x) => x.id === id);
   const back = () => go({ name: 'external' });
 
   if (!ov.data || !pays.data)
@@ -208,8 +209,8 @@ export function BondScreen({ id }: { id: string }) {
             setAct(null);
             toast(left.length ? 'Purchase removed' : 'Bond removed');
             refresh();
-            // Stay on this bond while it has purchases left (the page is opened by one purchase's id).
-            go(left.length ? { name: 'bond', id: left[0].id } : { name: 'external' });
+            // Stay on this bond while it has purchases left.
+            go(left.length ? { name: 'bond', id: h.isin } : { name: 'external' });
           }}
         />
       )}

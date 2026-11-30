@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatDateNumeric, ISSUER_NAME_MAX, isValidIsin, TEMPLATE_COLUMNS, templateFromGrid, todayIST, type TemplateKey } from '@eh/core';
 import { useApp } from '../app';
 import { ModalArt, Sheet } from '../ui';
@@ -129,7 +129,10 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
     setFes(fes.filter((_, j) => j !== i));
   };
 
+  // Set at once (not on the next render like busy), so a fast double-click or double-tap cannot save the bonds twice.
+  const saving = useRef(false);
   const save = async () => {
+    if (saving.current) return;
     setErr(null);
     const errs = list.map(check);
     setFes(errs);
@@ -141,6 +144,7 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
     if (page && !agree) return setErr('Please accept the Terms & Conditions to continue.');
     // All bonds parsed together, like a file: the same ISIN and date entered twice are combined.
     const rows = templateFromGrid([TEMPLATE_COLUMNS.map((c) => c.header), ...list.map(grid)], today).rows;
+    saving.current = true;
     setBusy(true);
     try {
       // The same bond (ISIN) bought again is added as another purchase of it; no replace prompt.
@@ -161,13 +165,16 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
       });
       const n = rows.length;
       toast(n === 1 ? 'Holding added' : `${n} bonds added`);
+      // Saved: nothing on the Add holdings page is unsaved any more (a file loaded on the Upload side is left behind on purpose).
       setUnsaved('manual', false);
+      setUnsaved('upload', false);
       refresh();
       onClose?.();
       go({ name: 'external' });
     } catch (x) {
       setErr((x as Error).message);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };

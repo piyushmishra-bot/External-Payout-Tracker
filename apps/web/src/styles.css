@@ -1752,3 +1752,6 @@ table.tpl-rt.tpl-rt tr.tpl-edit td { padding: 16px 24px; white-space: normal; ba
 
 /* Required field mark */
 .req { margin-left: 2px; color: #dc2626; }
+
+/* Review table with every bond removed */
+table.tpl-rt.tpl-rt td.tpl-none { padding: 20px 24px; white-space: normal; color: var(--text-muted); text-align: center; }

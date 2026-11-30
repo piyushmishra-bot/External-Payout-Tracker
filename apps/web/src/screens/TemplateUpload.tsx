@@ -1,4 +1,4 @@
-import { useEffect, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { formatDateNumeric, inr, pct, TEMPLATE_COLUMNS, templateFromGrid, todayIST, type TemplateMerge, type TemplateProblem, type TemplateRow } from '@eh/core';
 import { SubHead, useApp, useLoad } from '../app';
 import type { ReviewRow } from '../api/types';
@@ -137,9 +137,12 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
 
 
   // The same bond (ISIN) already saved is added as another purchase of it; no replace prompt.
+  // Set at once, so a fast double-click cannot send the file twice (the second would fail with "already saved").
+  const saving = useRef(false);
   const save = async () => {
     if (!file?.importId || !file.rows.length) return;
-    if (!agree) return;
+    if (!agree || saving.current) return;
+    saving.current = true;
     setBusy(true);
     setErr(null);
     try {
@@ -153,7 +156,9 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
         ownership: { kind: 'self' },
       });
       toast('Holdings added');
+      // Saved: bonds typed on the Enter details side are left behind on purpose, so leaving does not ask.
       setUnsaved('upload', false);
+      setUnsaved('manual', false);
       try {
         sessionStorage.setItem(ACTIVE_HOLDING_KEY, res.portfolioId);
       } catch {
@@ -164,6 +169,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
     } catch (x) {
       setErr((x as Error).message);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   };
@@ -262,8 +268,9 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           <span className="up-drop-hint">Excel file · {TEMPLATE_COLUMNS.length} columns: {TEMPLATE_COLUMNS.map((c) => c.header.replace(/ \(.*\)$/, '')).join(', ')}</span>
         </div>
       </section>
-      {!file && <AssistedCard />}
-      {!file && (
+      {/* Also shown again when every bond of a loaded file has been removed, so there is a way forward. */}
+      {!file?.rows.length && <AssistedCard />}
+      {!file?.rows.length && (
         <section className="bs-card help-row switch-row">
           <div className="help-top">
             <span className="help-ic">
@@ -298,7 +305,8 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
         </div>
       )}
 
-      {file && file.rows.length > 0 && (
+      {/* A file that was read stays here even when the user removes every bond: they can add one or choose another file. */}
+      {file && (file.rows.length > 0 || !!file.importId) && (
         <>
           <div className="tpl-totals">
             <div>
@@ -346,11 +354,18 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
                   </tr>
                   ),
                 )}
+                {!file.rows.length && edit?.at !== 'new' && (
+                  <tr>
+                    <td colSpan={5} className="tpl-none">
+                      All bonds removed. Add a bond below, or choose another file.
+                    </td>
+                  </tr>
+                )}
                 {edit?.at === 'new' && editRow('new')}
               </tbody>
             </table>
           </div>
-          {!edit && <span className="tpl-hint">Tap a bond to edit or remove it.</span>}
+          {!edit && file.rows.length > 0 && <span className="tpl-hint">Tap a bond to edit or remove it.</span>}
           {!edit && (
             <div className="mf-more">
             <button type="button" className="mf-another tpl-add" onClick={() => setEdit({ at: 'new', v: EMPTY, fe: {} })} data-track="review_add">
@@ -394,6 +409,8 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
       )}
 
           {/* Checkbox and footer as on bondscanner.com's SIP screen (checkbox icon from the design team). */}
+          {file.rows.length > 0 && (
+          <>
           <label className="tnc" data-track="tnc_checkbox">
             <input type="checkbox" className="sr-only" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
             <span className="tnc-box" aria-hidden="true">
@@ -424,9 +441,11 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           <button className="btn btn-primary btn-block" disabled={!canSave || !!edit} onClick={() => save()} data-track="save_bonds" title={agree ? undefined : 'Please accept the Terms & Conditions to continue'}>
             {busy ? 'Saving…' : `Save ${bondCount} bond${bondCount === 1 ? '' : 's'}`}
           </button>
+          </>
+          )}
         </>
       )}
-      {!file && err && (
+      {!file?.rows.length && err && (
         <span className="field-err" role="alert">
           {err}
         </span>
