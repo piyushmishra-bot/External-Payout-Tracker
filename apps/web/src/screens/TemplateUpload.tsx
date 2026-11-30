@@ -4,7 +4,7 @@ import { SubHead, useApp, useLoad } from '../app';
 import type { ReviewRow } from '../api/types';
 import { downloadTemplateCsv, downloadTemplateXlsx, readTemplateFile } from '../templateFile';
 import { UploadButton } from '../upload';
-import { DupeChoices, Icon, ModalArt, Sheet } from '../ui';
+import { Icon } from '../ui';
 import { TERMS_URL } from './AddFlow';
 import { ManualForm, TermsCheck } from './AddPopups';
 
@@ -15,10 +15,8 @@ import { ManualForm, TermsCheck } from './AddPopups';
  * Bonds in the directory get their terms and payouts; others are saved with what the user gave
  * (amount, units, date, yield). The page shows a consolidated view: no coupon, maturity or payouts for now.
  * The T&C box is asked on every upload and Save stays disabled until it is ticked.
- * Rows go straight into the holding being added to. Only when a row has the same ISIN and the same date of investment
- * as a saved row does a pop-up ask: replace those saved rows with the file's rows, or save the whole file as a new
- * holding (Holding 1, Holding 2, …).
- * The same ISIN on another date is a separate purchase and is simply added.
+ * Rows go straight into the holding being added to. A bond (ISIN) already saved is added as another purchase of it
+ * and shown under that bond, with each purchase listed in its Transactions.
  */
 type Loaded = { name: string; importId?: string; rows: ReviewRow[]; problems: TemplateProblem[]; merged: TemplateMerge[] };
 
@@ -31,7 +29,6 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
   const ov = useLoad(() => api.overview('all'), []);
   const [file, setFile] = useState<Loaded | null>(null);
   const [reading, setReading] = useState(false);
-  const [ask, setAsk] = useState(false); // pop-up: bonds already in the holding
   useEffect(() => api.trackEvent('eh_add_opened'), [api]);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -41,15 +38,6 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
   // Where this upload goes: ?to=<holding id>, ?to=new (Create holding), or by default the first holding.
   const creating = to === 'new';
   const holding = creating ? undefined : ov.data?.portfolios.find((p) => p.id === to) ?? ov.data?.portfolios[0];
-  // What is already saved in the holding, per bond and date of investment.
-  const lotKey = (isin: string, on?: string | null) => `${isin}|${on ?? ''}`;
-  const saved = new Map<string, { name: string; units: number; amount?: number; on?: string }[]>();
-  if (ov.data && holding)
-    for (const h of [
-      ...ov.data.holdings.map((h) => ({ isin: h.isin, pid: h.portfolioId, name: h.name, units: h.units, amount: h.investedAmount ?? undefined, on: h.investedOn ?? undefined })),
-      ...ov.data.awaiting.map((a) => ({ isin: a.isin, pid: a.portfolioId, name: a.isin, units: a.units, amount: a.investedAmount, on: a.investedOn })),
-    ])
-      if (h.pid === holding.id) saved.set(lotKey(h.isin, h.on), [...(saved.get(lotKey(h.isin, h.on)) ?? []), h]);
   // Asked on every upload (not only the first time); Save stays disabled until it is ticked.
   const canSave = !!file?.importId && !!file.rows.length && agree && !busy;
 
@@ -78,14 +66,11 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
     }
   };
 
-  // Rows in this file already saved with the same ISIN and date of investment.
-  const matches = file ? file.rows.filter((r) => saved.has(lotKey(r.isin!, r.acquiredOn))) : [];
 
-  const save = async (how?: 'replace' | 'new') => {
+  // The same bond (ISIN) already saved is added as another purchase of it; no replace prompt.
+  const save = async () => {
     if (!file?.importId || !file.rows.length) return;
     if (!agree) return;
-    if (matches.length && !how) return setAsk(true);
-    setAsk(false);
     setBusy(true);
     setErr(null);
     try {
@@ -94,16 +79,11 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
       const res = await api.commit(file.importId, {
         rows,
         mode: 'append',
-        portfolioId: how === 'new' ? undefined : holding?.id,
-        newHolding: creating || how === 'new' || undefined,
-        replaceLots: how === 'replace' ? matches.map((r) => ({ isin: r.isin!, acquiredOn: r.acquiredOn! })) : [],
+        portfolioId: holding?.id,
+        newHolding: creating || undefined,
         ownership: { kind: 'self' },
       });
-      const plural = (k: number) => `${k} bond${k === 1 ? '' : 's'}`;
-      const fresh = file.rows.length - matches.length;
-      void plural;
-      void fresh;
-      toast(how === 'replace' ? 'Holdings updated' : 'Holdings added');
+      toast('Holdings added');
       try {
         sessionStorage.setItem(ACTIVE_HOLDING_KEY, res.portfolioId);
       } catch {
@@ -345,37 +325,6 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
         </span>
       )}
         </>
-      )}
-      {ask && file && (
-        <Sheet onClose={() => setAsk(false)} label="Bonds already in your holdings" className="sheet-list">
-          <div className="modal-head">
-            <ModalArt kind="replace" />
-            <h3 className="modal-title">{matches.length === 1 ? 'This bond is' : `${matches.length} bonds are`} already in your holdings</h3>
-            <p className="modal-text">You have already added {matches.length === 1 ? 'this bond' : 'these bonds'} with the same date of investment. What would you like to do?</p>
-          </div>
-          <ul className="match-list">
-            {matches.map((r) => {
-              const isin = r.isin!;
-              const old = saved.get(lotKey(isin, r.acquiredOn))!;
-              const neu = [r];
-              const line = (x: { units?: number; amount?: number; on?: string }) =>
-                [`${x.units} unit${x.units === 1 ? '' : 's'}`, x.amount != null ? inr(x.amount) : '', x.on ? formatDateNumeric(x.on) : ''].filter(Boolean).join(' · ');
-              return (
-                <li key={r.key}>
-                  <b className="trunc">{old[0].name !== isin ? old[0].name : isin}</b>
-                  {old[0].name !== isin && <span className="isin">{isin}</span>}
-                  <span>
-                    <span className="muted">Existing:</span> {old.map(line).join('; ')}
-                  </span>
-                  <span>
-                    <span className="muted">New:</span> {neu.map((x) => line({ units: x.units, amount: x.investedAmount, on: x.acquiredOn })).join('; ')}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-          <DupeChoices many={matches.length > 1} busy={busy} onReplace={() => save('replace')} onKeep={() => save('new')} onCancel={() => setAsk(false)} track="upload" />
-        </Sheet>
       )}
     </div>
   );

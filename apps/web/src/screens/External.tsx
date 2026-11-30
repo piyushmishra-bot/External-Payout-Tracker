@@ -7,7 +7,15 @@ import type { Overview, PortfolioDto } from '../api/types';
 import { Confirm, Icon, initialsOf, PhIcon, Sheet } from '../ui';
 
 /** A bond as the row menu needs it: who it is and its current investment details. */
-type BondRef = { id: string; isin: string; name: string; units: number; acquiredOn?: string; investedAmount?: number; purchaseYield?: number; issuerName?: string; awaiting?: boolean };
+type BondRef = { id: string; isin: string; name: string; units: number; acquiredOn?: string; investedAmount?: number; purchaseYield?: number; issuerName?: string; awaiting?: boolean; ids?: string[] };
+
+/** Purchases of the same bond (same ISIN) shown as one bond: units, principal and amounts added up. */
+function byIsin<T extends { isin: string }>(lots: T[]): T[][] {
+  const m = new Map<string, T[]>();
+  for (const l of lots) m.set(l.isin, [...(m.get(l.isin) ?? []), l]);
+  return [...m.values()];
+}
+const sum = <T,>(xs: T[], f: (x: T) => number | null | undefined) => xs.reduce((a, x) => a + (f(x) ?? 0), 0);
 
 /** Bond portfolio tracker: payouts, coupon, maturity and expected returns from the bond directory. */
 const SHOW_PAYOUTS = true;
@@ -331,9 +339,11 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
           const H = (v: string) => (hide ? '********' : v);
           const acts = (ref: BondRef) => (
             <span className="row-acts" onClick={(e) => e.stopPropagation()}>
-              <button className="icon-btn" aria-label={`Edit ${ref.isin}`} title="Edit" onClick={() => setBond({ kind: 'edit', b: ref })} data-track="row_edit">
-                <Icon name="pencil-line" size={16} />
-              </button>
+              {!ref.ids && (
+                <button className="icon-btn" aria-label={`Edit ${ref.isin}`} title="Edit" onClick={() => setBond({ kind: 'edit', b: ref })} data-track="row_edit">
+                  <Icon name="pencil-line" size={16} />
+                </button>
+              )}
               <button className="icon-btn" aria-label={`Remove ${ref.isin}`} title="Remove" onClick={() => setBond({ kind: 'remove', b: ref })} data-track="row_remove">
                 <Icon name="close-line" size={18} />
               </button>
@@ -346,12 +356,19 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
                 <span>Issuer</span>
                 <span>{view === 'matured' ? 'Investment amount' : 'Active principal'}</span>
               </div>
-              {rows.map((h) => {
-                const ref: BondRef = { id: h.id, isin: h.isin, name: h.name, units: h.units, acquiredOn: h.investedOn ?? undefined, investedAmount: h.investedAmount ?? undefined, purchaseYield: h.purchaseYield ?? undefined };
+              {byIsin(rows).map((lots) => {
+                const h = lots[0];
+                const units = sum(lots, (x) => x.units);
+                const invested = lots.every((x) => x.investedAmount != null) ? sum(lots, (x) => x.investedAmount) : null;
+                // One purchase: edit or remove it. Several: remove only (each purchase is listed on the bond page).
+                const ref: BondRef =
+                  lots.length === 1
+                    ? { id: h.id, isin: h.isin, name: h.name, units: h.units, acquiredOn: h.investedOn ?? undefined, investedAmount: h.investedAmount ?? undefined, purchaseYield: h.purchaseYield ?? undefined }
+                    : { id: h.id, isin: h.isin, name: h.name, units, ids: lots.map((x) => x.id) };
                 const open = () => go({ name: 'bond', id: h.id });
                 return (
                   <div
-                    key={h.id}
+                    key={h.isin}
                     className={`inv-row ${isEditing ? '' : 'tap'}`}
                     onClick={isEditing ? undefined : open}
                     onKeyDown={(e) => !isEditing && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), open())}
@@ -369,18 +386,24 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
                       <span className="inv-isin">{h.isin}</span>
                     </span>
                     <span className="inv-end">
-                      <span className="inv-amt">{H(inr(view === 'matured' ? h.investedAmount ?? h.units * h.faceValue : h.principal))}</span>
-                      <span className="inv-units">({H(String(h.units))} units)</span>
+                      <span className="inv-amt">{H(inr(view === 'matured' ? invested ?? sum(lots, (x) => x.units * x.faceValue) : sum(lots, (x) => x.principal)))}</span>
+                      <span className="inv-units">({H(String(units))} units)</span>
                     </span>
                     {isEditing ? acts(ref) : <Icon name="arrow-right-s-line" size={20} className="inv-chev" />}
                   </div>
                 );
               })}
-              {aw.map((a) => {
+              {byIsin(aw).map((lots) => {
+                const a = lots[0];
                 const nm = a.name && a.name !== 'Details awaited' ? a.name : a.isin;
-                const ref: BondRef = { id: a.id, isin: a.isin, name: nm, units: a.units, acquiredOn: a.investedOn, investedAmount: a.investedAmount, purchaseYield: a.purchaseYield, issuerName: nm !== a.isin ? nm : undefined, awaiting: true };
+                const units = sum(lots, (x) => x.units);
+                const amount = sum(lots, (x) => x.investedAmount);
+                const ref: BondRef =
+                  lots.length === 1
+                    ? { id: a.id, isin: a.isin, name: nm, units: a.units, acquiredOn: a.investedOn, investedAmount: a.investedAmount, purchaseYield: a.purchaseYield, issuerName: nm !== a.isin ? nm : undefined, awaiting: true }
+                    : { id: a.id, isin: a.isin, name: nm, units, awaiting: true, ids: lots.map((x) => x.id) };
                 return (
-                  <div key={a.id} className="inv-row">
+                  <div key={a.isin} className="inv-row">
                     <span className="bs-logo" aria-hidden="true">
                       {initialsOf(nm)}
                     </span>
@@ -393,8 +416,8 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
                       </span>
                     </span>
                     <span className="inv-end">
-                      <span className="inv-amt">{a.investedAmount ? H(inr(a.investedAmount)) : '–'}</span>
-                      <span className="inv-units">({H(String(a.units))} units)</span>
+                      <span className="inv-amt">{amount ? H(inr(amount)) : '–'}</span>
+                      <span className="inv-units">({H(String(units))} units)</span>
                     </span>
                     {isEditing ? acts(ref) : <span className="inv-chev-gap" />}
                   </div>
@@ -427,9 +450,11 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
         <Sheet onClose={() => setBond(null)} label={bond.b.name}>
           <h3 className="h-card">{bond.b.name}</h3>
           {bond.b.name !== bond.b.isin && <p className="p small muted">{bond.b.isin}</p>}
-          <button className="btn btn-outline btn-block" onClick={() => setBond({ kind: 'edit', b: bond.b })}>
-            <Icon name="pencil-line" size={18} /> Edit details
-          </button>
+          {!bond.b.ids && (
+            <button className="btn btn-outline btn-block" onClick={() => setBond({ kind: 'edit', b: bond.b })}>
+              <Icon name="pencil-line" size={18} /> Edit details
+            </button>
+          )}
           <button className="btn btn-outline btn-block btn-danger-text" onClick={() => setBond({ kind: 'remove', b: bond.b })}>
             <Icon name="delete-bin-line" size={18} /> Remove bond
           </button>
@@ -454,12 +479,12 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
       {bond?.kind === 'remove' && (
         <Confirm
           title="Remove bond?"
-          body="This bond will be removed from your holdings."
+          body={bond.b.ids ? `This bond and its ${bond.b.ids.length} purchases will be removed from your holdings.` : 'This bond will be removed from your holdings.'}
           confirm="Yes, remove"
           track="remove_bond"
           onClose={() => setBond(null)}
           onConfirm={async () => {
-            await api.removeHolding(bond.b.id);
+            for (const id of bond.b.ids ?? [bond.b.id]) await api.removeHolding(id);
             setBond(null);
             toast('Bond removed');
             refresh();

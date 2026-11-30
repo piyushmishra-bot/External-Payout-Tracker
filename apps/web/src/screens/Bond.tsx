@@ -39,17 +39,22 @@ export function BondScreen({ id }: { id: string }) {
     );
 
   const today = ov.data.today;
-  const portfolio = ov.data.portfolios.find((p) => p.id === h.portfolioId);
-  const events = pays.data.payouts.filter((e) => e.holdingId === h.id);
-  const upcoming = events.filter((e) => e.date >= today);
-  const past = events.filter((e) => e.date < today);
-  const totalInterest = upcoming.reduce((a, e) => a + e.interest, 0);
+  // Every purchase of this bond (same ISIN) is shown here as one bond, each purchase as a transaction.
+  const lots = ov.data.holdings.filter((x) => x.isin === h.isin).sort((a, b) => (b.investedOn ?? '').localeCompare(a.investedOn ?? ''));
+  const ids = new Set(lots.map((x) => x.id));
+  const units = lots.reduce((a, x) => a + x.units, 0);
+  const invested = lots.every((x) => x.investedAmount != null) ? lots.reduce((a, x) => a + (x.investedAmount ?? 0), 0) : null;
+  const events = pays.data.payouts.filter((e) => ids.has(e.holdingId));
+  // One row per payout date: the purchases' payouts on that date added together.
+  const byDate = [...events.reduce((m, e) => m.set(e.date, [...(m.get(e.date) ?? []), e]), new Map<string, Payout[]>()).values()].map(dateRow);
+  const upcoming = byDate.filter((e) => e.date >= today);
+  const past = byDate.filter((e) => e.date < today);
 
   // Only the details BondScanner's Holdings shows for a bond.
   const rows: [string, string][] = [
     ['ISIN', h.isin],
-    ['Total units', String(h.units)],
-    ['Total invested', h.investedAmount ? inr(h.investedAmount) : '–'],
+    ['Total units', String(units)],
+    ['Total invested', invested ? inr(invested) : '–'],
     ['Maturity date', formatDateNumeric(h.maturityDate)],
   ];
 
@@ -81,26 +86,26 @@ export function BondScreen({ id }: { id: string }) {
             ))}
           </div>
 
-          {(h.investedOn || h.purchaseYield != null || h.investedAmount) && (
-            <>
-              <h3 className="bs-h2">Transactions</h3>
-              <div className="wrap txn-tabs" role="group" aria-label="Transactions">
-                <button className="chip" aria-pressed="true">
-                  Buy transactions
-                </button>
-              </div>
-              <div className="txn">
+          <h3 className="bs-h2">Transactions</h3>
+          <div className="wrap txn-tabs" role="group" aria-label="Transactions">
+            <button className="chip" aria-pressed="true">
+              Buy transactions
+            </button>
+          </div>
+          <div className="txn-list">
+            {lots.map((x) => (
+              <div className="txn" key={x.id}>
                 <span className="l">
-                  <b>{h.investedOn ? `Invested on ${formatDateNumeric(h.investedOn)}` : 'Investment'}</b>
-                  <span>Inv amt. {h.investedAmount ? inr(h.investedAmount) : '–'}</span>
+                  <b>{x.investedOn ? `Invested on ${formatDateNumeric(x.investedOn)}` : 'Investment'}</b>
+                  <span>Inv amt. {x.investedAmount ? inr(x.investedAmount) : '–'}</span>
                 </span>
                 <span className="r">
-                  {h.purchaseYield != null && <b className="green">@{pct(h.purchaseYield)}</b>}
-                  <span>Units {h.units}</span>
+                  {x.purchaseYield != null && <b className="green">@{pct(x.purchaseYield)}</b>}
+                  <span>Units {x.units}</span>
                 </span>
               </div>
-            </>
-          )}
+            ))}
+          </div>
         </div>
 
         <aside className="bond-side">
@@ -140,6 +145,12 @@ export function BondScreen({ id }: { id: string }) {
       {open && <PayoutSheet date={open} events={events.filter((e) => e.date === open)} onClose={() => setOpen(null)} onChanged={pays.reload} />}
     </>
   );
+}
+
+/** Payouts of several purchases on one date as one row (amounts added; status of the first). */
+function dateRow(es: Payout[]): Payout {
+  const add = (k: 'amount' | 'interest' | 'principal') => Math.round(es.reduce((a, e) => a + e[k], 0) * 100) / 100;
+  return { ...es[0], amount: add('amount'), interest: add('interest'), principal: add('principal') };
 }
 
 function PayRow({ e, onOpen }: { e: Payout; onOpen: (d: string) => void }) {

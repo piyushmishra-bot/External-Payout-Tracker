@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { formatDateNumeric, ISSUER_NAME_MAX, isValidIsin, TEMPLATE_COLUMNS, templateFromGrid, todayIST, type TemplateKey } from '@eh/core';
 import { useApp } from '../app';
-import { DupeChoices, ModalArt, Sheet } from '../ui';
+import { ModalArt, Sheet } from '../ui';
 import { TERMS_URL } from './AddFlow';
 
 /**
@@ -86,8 +86,6 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  // Bonds already saved with the same ISIN and date: ask to replace them or keep both.
-  const [dupes, setDupes] = useState<{ isin: string; acquiredOn: string }[]>([]);
   const many = list.length > 1;
 
   const grid = (v: BondValues) => [v.isin.trim(), v.issuer, v.units, v.amount.replace(/,/g, ''), v.on ? formatDateNumeric(v.on) : '', v.yld];
@@ -106,26 +104,23 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
   };
 
   const update = (i: number, k: keyof BondValues, value: string) => {
-    setDupes([]);
     setErr(null);
     setFes(fes.map((f, j) => (j === i ? { ...f, [FIELD[k]]: undefined } : f)));
     setList(list.map((v, j) => (j === i ? { ...v, [k]: value } : v)));
   };
   const addAnother = () => {
     if (list.length >= MANUAL_MAX) return;
-    setDupes([]);
     setList([...list, EMPTY]);
     setFes([...fes, {}]);
     // Focus the new bond's ISIN once it is on screen.
     setTimeout(() => document.getElementById(`ma-isin-${list.length}`)?.focus(), 0);
   };
   const remove = (i: number) => {
-    setDupes([]);
     setList(list.filter((_, j) => j !== i));
     setFes(fes.filter((_, j) => j !== i));
   };
 
-  const save = async (how?: 'replace' | 'new') => {
+  const save = async () => {
     setErr(null);
     const errs = list.map(check);
     setFes(errs);
@@ -139,17 +134,7 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
     const rows = templateFromGrid([TEMPLATE_COLUMNS.map((c) => c.header), ...list.map(grid)], today).rows;
     setBusy(true);
     try {
-      let matched = dupes;
-      if (!how) {
-        const ov = await api.overview('all');
-        const first = ov.portfolios[0]?.id;
-        const savedLots = [...ov.holdings.map((h: any) => ({ pid: h.portfolioId, isin: h.isin, on: h.investedOn })), ...ov.awaiting.map((a: any) => ({ pid: a.portfolioId, isin: a.isin, on: a.investedOn }))];
-        matched = rows.filter((r) => savedLots.some((x) => x.pid === first && x.isin === r.isin && x.on === r.acquiredOn)).map((r) => ({ isin: r.isin, acquiredOn: r.acquiredOn }));
-        if (matched.length) {
-          setDupes(matched);
-          return;
-        }
-      }
+      // The same bond (ISIN) bought again is added as another purchase of it; no replace prompt.
       await api.consent();
       const draft = await api.manual(rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
       await api.commit(draft.importId, {
@@ -163,12 +148,10 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
           notify: draft.rows.find((d) => d.isin === r.isin)?.status === 'awaiting' || undefined,
         })),
         mode: 'append',
-        newHolding: how === 'new' || undefined,
-        replaceLots: how === 'replace' ? matched : [],
         ownership: { kind: 'self' },
       });
       const n = rows.length;
-      toast(how === 'replace' ? (n === 1 ? 'Holding updated' : 'Holdings updated') : n === 1 ? 'Holding added' : `${n} bonds added`);
+      toast(n === 1 ? 'Holding added' : `${n} bonds added`);
       refresh();
       onClose?.();
       go({ name: 'external' });
@@ -206,18 +189,7 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
           {err}
         </span>
       )}
-      {dupes.length > 0 ? (
-        <>
-          <div className="dupe-head" role="status">
-            <b>{dupes.length === 1 ? 'This bond is' : `${dupes.length} bonds are`} already in your holdings</b>
-            <span>
-              You have already added {dupes.length === 1 ? 'this bond' : 'these bonds'} with the same date of investment
-              {many ? ` (${dupes.map((d) => d.isin).join(', ')})` : ''}. What would you like to do?
-            </span>
-          </div>
-          <DupeChoices many={dupes.length > 1} busy={busy} onReplace={() => save('replace')} onKeep={() => save('new')} onCancel={() => setDupes([])} track="manual" />
-        </>
-      ) : page ? (
+      {page ? (
         <div className="mf-actions">
           <button className="btn btn-primary mf-add" onClick={() => save()} disabled={busy || !agree} data-track="manual_add_bond_page">
             {label}

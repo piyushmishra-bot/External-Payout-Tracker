@@ -1723,3 +1723,8 @@ table.hold-rt.hold-rt th:nth-child(4) { width: 124px; }
 .mf-another { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px dashed var(--brand); border-radius: 999px; background: none; color: var(--brand); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .mf-another:hover { background: color-mix(in srgb, var(--brand) 6%, transparent); }
 .mf-limit { font-size: 13px; color: var(--text-muted); }
+
+/* Bond page: every purchase of the bond in one card, like BondScanner's Transactions */
+.txn-list { border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; }
+.txn-list .txn { border: 0; border-radius: 0; }
+.txn-list .txn + .txn { border-top: 1px solid var(--border); }
