@@ -1,14 +1,13 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Api } from './api/types';
 import { DEMO_FILES, type DemoApi } from './api/demo';
-import { Icon, Toast } from './ui';
+import { Confirm, Icon, Toast } from './ui';
 import { ExternalScreen } from './screens/External';
 import { TemplateUpload } from './screens/TemplateUpload';
 import { BondScreen } from './screens/Bond';
 import { PayoutsScreen } from './screens/Payouts';
 import { ReportScreen } from './screens/Report';
 import { AdminScreen } from './screens/Admin';
-import { AddChooser, ManualAdd } from './screens/AddPopups';
 
 export type Route = { name: 'external'; details?: string } | { name: 'add'; to?: string; mode?: 'upload' | 'manual' } | { name: 'bond'; id: string } | { name: 'admin' } | { name: 'payouts'; date?: string } | { name: 'report' };
 
@@ -73,8 +72,10 @@ interface Ctx {
   demo?: DemoApi;
   go: (r: Route) => void;
   toast: (m: string) => void;
-  /** "+ Add holdings": pop-up with Add manually / Upload holdings. */
+  /** "+ Add holdings": opens the Add holdings page. */
   addHoldings: () => void;
+  /** A part of a screen with unsaved bond details marks itself (by key); leaving the page then asks to confirm. */
+  setUnsaved: (key: string, dirty: boolean) => void;
   /** Bumps when data changes so screens refetch. */
   version: number;
   refresh: () => void;
@@ -137,8 +138,26 @@ export function App({ api, demo }: { api: Api; demo?: DemoApi }) {
   const [toastMsg, setToast] = useState('');
   const [version, setVersion] = useState(0);
 
+  // Unsaved bond details on the Add holdings page: leaving asks first (back button, links, browser back).
+  const dirty = useRef(new Set<string>());
+  const [leaving, setLeaving] = useState<null | (() => void)>(null);
+  // The page's address as last shown, to put back when browser back is cancelled.
+  const here = useRef(location.href);
+  useEffect(() => void (here.current = location.href), [route]);
   useEffect(() => {
     const on = () => {
+      if (dirty.current.size) {
+        // Browser back with unsaved details: stay, and ask.
+        const target = location.href;
+        history.pushState(null, '', here.current);
+        setLeaving(() => () => {
+          dirty.current.clear();
+          history.pushState(null, '', target);
+          setRoute(currentRoute());
+          window.scrollTo({ top: 0 });
+        });
+        return;
+      }
       setRoute(currentRoute());
       window.scrollTo({ top: 0 });
     };
@@ -148,7 +167,16 @@ export function App({ api, demo }: { api: Api; demo?: DemoApi }) {
   }, []);
   useEffect(() => demo?.onChange(() => setVersion((v) => v + 1)), [demo]);
 
+  const setUnsaved = useCallback((key: string, d: boolean) => void (d ? dirty.current.add(key) : dirty.current.delete(key)), []);
+  useEffect(() => {
+    const warn = (e: BeforeUnloadEvent) => {
+      if (dirty.current.size) e.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
   const go = useCallback((r: Route) => {
+    if (dirty.current.size) return setLeaving(() => () => ((dirty.current.clear()), go(r)));
     const to = href(r);
     if (hashMode()) {
       if (location.hash === to) setRoute(currentRoute());
@@ -165,7 +193,6 @@ export function App({ api, demo }: { api: Api; demo?: DemoApi }) {
     (toast as any).t = window.setTimeout(() => setToast(''), 3200);
   }, []);
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
-  const [adding, setAdding] = useState<null | 'choose' | 'manual'>(null);
   // Every button with data-track="…" records a click (eh_click) for the admin page.
   useEffect(() => {
     const on = (e: MouseEvent) => {
@@ -176,7 +203,7 @@ export function App({ api, demo }: { api: Api; demo?: DemoApi }) {
     document.addEventListener('click', on, true);
     return () => document.removeEventListener('click', on, true);
   }, [api]);
-  const addHoldings = useCallback(() => setAdding('choose'), []);
+  const addHoldings = useCallback(() => go({ name: 'add' }), [go]);
   // No login or form: people arrive straight from bondscanner.com (like /payout-detector). This call records the
   // visit for the admin page and, inside bondscanner.com, picks up the logged-in user's name and email from the gateway.
   useEffect(() => {
@@ -193,14 +220,27 @@ export function App({ api, demo }: { api: Api; demo?: DemoApi }) {
   const landing = route.name === 'external';
 
   return (
-    <AppCtx.Provider value={{ api, demo, go, toast, version, refresh, addHoldings }}>
+    <AppCtx.Provider value={{ api, demo, go, toast, version, refresh, addHoldings, setUnsaved }}>
       <div className="shell">
         {demo && <DemoBar demo={demo} />}
         {/* No site header here: BondScanner's own navigation bar (logo, search, account) is added by the dev team. */}
         <main className={`page ${landing ? '' : 'sub'}`}>{screen}</main>
         {toastMsg && <Toast message={toastMsg} onClose={() => setToast('')} />}
-        {adding === 'choose' && <AddChooser onClose={() => setAdding(null)} onManual={() => setAdding('manual')} onUpload={() => (setAdding(null), go({ name: 'add' }))} />}
-        {adding === 'manual' && <ManualAdd onClose={() => setAdding(null)} />}
+        {leaving && (
+          <Confirm
+            title="Discard bond details?"
+            body="The bond details you have entered are not saved yet. If you go back, they will be lost."
+            confirm="Discard"
+            cancel="Keep editing"
+            track="leave_unsaved"
+            onClose={() => setLeaving(null)}
+            onConfirm={() => {
+              const next = leaving;
+              setLeaving(null);
+              next();
+            }}
+          />
+        )}
       </div>
     </AppCtx.Provider>
   );

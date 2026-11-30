@@ -315,20 +315,9 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
         </label>
         {/* Phones: add and edit as icons, like the BondScanner watchlist */}
         <span className="inv-icons">
-          {isEditingAny ? (
-            <button className="inv-done" onClick={() => setEditing(null)} data-track="m_edit_done">
-              Done
-            </button>
-          ) : (
-            <>
-              <button className="inv-ic" aria-label="Add holdings" onClick={addHoldings} data-track="m_add_holdings">
-                <PhIcon name="plus-circle" size={20} />
-              </button>
-              <button className="inv-ic" aria-label="Edit holdings" onClick={() => setEditing(gid)} data-track="m_edit">
-                <PhIcon name="pencil-simple" size={20} />
-              </button>
-            </>
-          )}
+          <button className="inv-ic" aria-label="Add holdings" onClick={addHoldings} data-track="m_add_holdings">
+            <PhIcon name="plus-circle" size={20} />
+          </button>
         </span>
       </div>
       <div className="bs-table hold-card">
@@ -351,7 +340,7 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
           );
           return (
             <div key={p.id}>
-              <HoldingBar editing={isEditing} onEdit={() => setEditing(p.id)} onDone={() => setEditing(null)} />
+              <HoldingBar />
               <div className="bs-thead inv-thead">
                 <span>Issuer</span>
                 <span>{view === 'matured' ? 'Investment amount' : 'Active principal'}</span>
@@ -403,7 +392,15 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
                     ? { id: a.id, isin: a.isin, name: nm, units: a.units, acquiredOn: a.investedOn, investedAmount: a.investedAmount, purchaseYield: a.purchaseYield, issuerName: nm !== a.isin ? nm : undefined, awaiting: true }
                     : { id: a.id, isin: a.isin, name: nm, units, awaiting: true, ids: lots.map((x) => x.id) };
                 return (
-                  <div key={a.isin} className="inv-row">
+                  <div
+                    key={a.isin}
+                    className="inv-row tap"
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => setBond({ kind: 'menu', b: ref })}
+                    onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setBond({ kind: 'menu', b: ref }))}
+                    data-track="row_open_awaiting"
+                  >
                     <span className="bs-logo" aria-hidden="true">
                       {initialsOf(nm)}
                     </span>
@@ -419,7 +416,7 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
                       <span className="inv-amt">{amount ? H(inr(amount)) : '–'}</span>
                       <span className="inv-units">({H(String(units))} units)</span>
                     </span>
-                    {isEditing ? acts(ref) : <span className="inv-chev-gap" />}
+                    {isEditing ? acts(ref) : <Icon name="arrow-right-s-line" size={20} className="inv-chev" />}
                   </div>
                 );
               })}
@@ -537,22 +534,14 @@ function Investments({ d, hide, q, detailsId }: { d: Overview; hide: boolean; q:
 }
 
 /** Bar above the table: + Add holdings on the left; Edit on the right (while editing: Done, and edit/remove on each row). */
-function HoldingBar({ editing, onEdit, onDone }: { editing: boolean; onEdit: () => void; onDone: () => void }) {
+/** Add only: each bond is edited or removed from its own page (Bond details). */
+function HoldingBar() {
   const { addHoldings } = useApp();
   return (
     <div className="hold-bar">
       <button className="btn btn-outline btn-sm" onClick={addHoldings} data-track="add_holdings_table">
         <PhIcon name="plus" size={16} /> Add external holdings
       </button>
-      {editing ? (
-        <button className="btn btn-primary btn-sm" onClick={onDone} data-track="edit_done">
-          Done
-        </button>
-      ) : (
-        <button className="btn btn-outline btn-sm" onClick={onEdit} data-track="edit_holdings">
-          <PhIcon name="pencil-simple" size={16} /> Edit
-        </button>
-      )}
     </div>
   );
 }

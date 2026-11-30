@@ -7,6 +7,7 @@ import { UploadButton } from '../upload';
 import { Icon } from '../ui';
 import { TERMS_URL } from './AddFlow';
 import { ManualForm, TermsCheck } from './AddPopups';
+import { OnlineSheet } from './OnlineSheet';
 
 /**
  * Add holdings: choose Add manually or Upload template (ISIN, Issuer name, Units, Investment amount, Date of investment,
@@ -24,7 +25,7 @@ type Loaded = { name: string; importId?: string; rows: ReviewRow[]; problems: Te
 export const ACTIVE_HOLDING_KEY = 'eh-active-holding';
 
 export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'manual' } = {}) {
-  const { api, demo, go, toast, refresh } = useApp();
+  const { api, demo, go, toast, refresh, setUnsaved } = useApp();
   const today = demo?.today ?? todayIST();
   const ov = useLoad(() => api.overview('all'), []);
   const [file, setFile] = useState<Loaded | null>(null);
@@ -35,6 +36,12 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
   // Step 1: upload a file (several bonds) or add one bond manually.
   const [how, setHow] = useState<'upload' | 'manual'>(mode === 'manual' ? 'manual' : 'upload');
   const [err, setErr] = useState<string | null>(null);
+  // "Fill in online": the template as a sheet on the page, for people without Excel.
+  const [online, setOnline] = useState(false);
+  // Bonds read from a file or the sheet but not saved: leaving the page asks first.
+  const pending = !!file?.rows.length;
+  useEffect(() => setUnsaved('upload', pending), [pending, setUnsaved]);
+  useEffect(() => () => setUnsaved('upload', false), [setUnsaved]);
   // Where this upload goes: ?to=<holding id>, ?to=new (Create holding), or by default the first holding.
   const creating = to === 'new';
   const holding = creating ? undefined : ov.data?.portfolios.find((p) => p.id === to) ?? ov.data?.portfolios[0];
@@ -51,6 +58,19 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
     }
     setFile(loaded);
     setAgree(false);
+  };
+
+  const fromSheet = async (parsed: { rows: TemplateRow[]; problems: TemplateProblem[]; merged: TemplateMerge[] }) => {
+    setErr(null);
+    setReading(true);
+    try {
+      await load('Online sheet', parsed);
+      api.trackEvent('eh_click', { target: 'sheet_reviewed' });
+    } catch (x) {
+      setErr((x as Error).message);
+    } finally {
+      setReading(false);
+    }
   };
 
   const pick = async (files: File[]) => {
@@ -84,6 +104,8 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
         ownership: { kind: 'self' },
       });
       toast('Holdings added');
+      setUnsaved('upload', false);
+      setUnsaved('sheet', false);
       try {
         sessionStorage.setItem(ACTIVE_HOLDING_KEY, res.portfolioId);
       } catch {
@@ -109,6 +131,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
     const f = [...e.dataTransfer.files];
     if (f.length && !reading) pick(f.slice(0, 1));
   };
+  const sheet = file?.name === 'Online sheet';
   const combined = file?.merged.reduce((n, m) => n + m.rows.length, 0) ?? 0;
 
 
@@ -129,7 +152,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           </span>
           <span className="add-mode-t">
             <b>Upload a file</b>
-            <span>Add many bonds at once using our Excel or CSV template.</span>
+            <span>Add many bonds at once with our template, in Excel, CSV or online.</span>
           </span>
           <span className="add-mode-radio" aria-hidden="true" />
         </button>
@@ -150,8 +173,8 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
         <span className="add-step-no">2</span>
         <h2>{how === 'manual' ? 'Enter bond details' : 'Upload your file'}</h2>
       </div>
-      {how === 'manual' ? (
-        <>
+      {/* Kept on the page when switching to Upload, so typed bonds are not lost. */}
+      <div className="add-pane" hidden={how !== 'manual'}>
           <section className="bs-card mf-card">
             <h3 className="h-card">Bond details</h3>
             <ManualForm page />
@@ -170,8 +193,8 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
               </button>
             </div>
           </section>
-        </>
-      ) : (
+      </div>
+      {how === 'upload' && (
         <>
       {(
       <>
@@ -188,6 +211,16 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
             <Icon name="download-2-line" size={16} /> <span><span className="up-dl-w">Download </span>CSV template</span>
           </button>
         </div>
+        {/* No Excel on the laptop: fill the same template on the page instead of downloading it. */}
+        {!online && (
+          <button className="up-online" onClick={() => setOnline(true)} data-track="sheet_open">
+            <Icon name="pencil-line" size={16} />
+            <span>
+              <b>No Excel?</b> Fill in the template online
+            </span>
+            <Icon name="arrow-right-s-line" size={18} />
+          </button>
+        )}
         <div className={`up-drop ${over ? 'over' : ''}`} onDragOver={(e) => (e.preventDefault(), setOver(true))} onDragLeave={() => setOver(false)} onDrop={onDrop}>
           <Icon name="upload-cloud-2-line" size={28} />
           <span className="up-drop-t trunc">{file ? file.name : 'Drag and drop your file here'}</span>
@@ -195,14 +228,32 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           <span className="up-drop-hint">Excel or CSV · {TEMPLATE_COLUMNS.length} columns: {TEMPLATE_COLUMNS.map((c) => c.header.replace(/ \(.*\)$/, '')).join(', ')}</span>
         </div>
       </section>
+      {online && <OnlineSheet today={today} onReview={fromSheet} onClose={() => setOnline(false)} />}
       {!file && <AssistedCard />}
+      {!file && (
+        <section className="bs-card help-row switch-row">
+          <div className="help-top">
+            <span className="help-ic">
+              <Icon name="pencil-line" size={22} />
+            </span>
+            <span className="help-t">
+              <b>Only a few bonds? Enter details instead.</b>
+              <span>Type in each bond's details, one or more at a time.</span>
+            </span>
+            <button className="btn btn-outline help-btn" onClick={() => (setHow('manual'), window.scrollTo({ top: 0, behavior: 'smooth' }))} data-track="switch_to_manual">
+              Enter details
+            </button>
+          </div>
+        </section>
+      )}
       </>
       )}
 
       {file && file.problems.length > 0 && (
         <div className="errb" role="alert">
           <b>
-            {file.rows.length ? `${file.problems.length} row${file.problems.length === 1 ? '' : 's'} could not be added and will be skipped.` : 'We could not read any bonds from this file.'} Please correct the following and upload again:
+            {file.rows.length ? `${file.problems.length} row${file.problems.length === 1 ? '' : 's'} could not be added and will be skipped.` : `We could not read any bonds from this ${sheet ? 'sheet' : 'file'}.`}{' '}
+            {sheet ? 'Please correct the following in the sheet and review again:' : 'Please correct the following and upload again:'}
           </b>
           <ul className="tpl-problems">
             {file.problems.map((p) => (

@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { formatDate, formatDateNumeric, FREQUENCY_LABEL, inr, pct } from '@eh/core';
 import { SubHead, useApp, useLoad } from '../app';
-import type { Payout } from '../api/types';
-import { Icon, initialsOf, Skeleton, StatusBadge } from '../ui';
+import type { Overview, Payout } from '../api/types';
+import { Confirm, Icon, initialsOf, Sheet, Skeleton, StatusBadge } from '../ui';
+import { InvestmentSheet } from './AddFlow';
 import { PayoutSheet } from './Payouts';
+
+type Lot = Overview['holdings'][number];
 
 /**
  * One external bond: investment details and its payouts.
@@ -11,7 +14,10 @@ import { PayoutSheet } from './Payouts';
  * the investment entry, and Upcoming payout(s) on the right on desktop.
  */
 export function BondScreen({ id }: { id: string }) {
-  const { api, go } = useApp();
+  const { api, go, toast, refresh } = useApp();
+  // Edit or remove from this page: a purchase (tap a transaction) or the whole bond.
+  const [act, setAct] = useState<null | { kind: 'menu' | 'edit' | 'remove'; lot: Lot } | { kind: 'removeAll' }>(null);
+  const [busy, setBusy] = useState(false);
   const ov = useLoad(() => api.overview('all'), []);
   const pays = useLoad(() => api.payouts({}), []);
   const [open, setOpen] = useState<string | null>(null);
@@ -94,7 +100,7 @@ export function BondScreen({ id }: { id: string }) {
           </div>
           <div className="txn-list">
             {lots.map((x) => (
-              <div className="txn" key={x.id}>
+              <button type="button" className="txn tap" key={x.id} onClick={() => setAct({ kind: 'menu', lot: x })} data-track="bond_txn_open">
                 <span className="l">
                   <b>{x.investedOn ? `Invested on ${formatDateNumeric(x.investedOn)}` : 'Investment'}</b>
                   <span>Inv amt. {x.investedAmount ? inr(x.investedAmount) : '–'}</span>
@@ -103,9 +109,13 @@ export function BondScreen({ id }: { id: string }) {
                   {x.purchaseYield != null && <b className="green">@{pct(x.purchaseYield)}</b>}
                   <span>Units {x.units}</span>
                 </span>
-              </div>
+                <Icon name="arrow-right-s-line" size={20} className="txn-chev" />
+              </button>
             ))}
           </div>
+          <button type="button" className="link-btn bond-remove" onClick={() => setAct({ kind: 'removeAll' })} data-track="bond_remove">
+            Remove this bond
+          </button>
         </div>
 
         <aside className="bond-side">
@@ -142,6 +152,67 @@ export function BondScreen({ id }: { id: string }) {
           <p className="bs-note">Amounts are before TDS. Interest is paid to the holder on the record date.</p>
         </aside>
       </div>
+      {act?.kind === 'menu' && (
+        <Sheet onClose={() => setAct(null)} label="Transaction">
+          <h3 className="h-card">{act.lot.investedOn ? `Invested on ${formatDateNumeric(act.lot.investedOn)}` : 'Investment'}</h3>
+          <p className="p small muted">
+            {act.lot.units} units{act.lot.investedAmount ? ` · ${inr(act.lot.investedAmount)}` : ''}
+            {act.lot.purchaseYield != null ? ` · @${pct(act.lot.purchaseYield)}` : ''}
+          </p>
+          <button className="btn btn-outline btn-block" onClick={() => setAct({ kind: 'edit', lot: act.lot })} data-track="bond_txn_edit">
+            <Icon name="pencil-line" size={18} /> Edit details
+          </button>
+          <button className="btn btn-outline btn-block btn-danger-text" onClick={() => setAct({ kind: 'remove', lot: act.lot })} data-track="bond_txn_remove">
+            <Icon name="delete-bin-line" size={18} /> {lots.length > 1 ? 'Remove this purchase' : 'Remove bond'}
+          </button>
+        </Sheet>
+      )}
+      {act?.kind === 'edit' && (
+        <InvestmentSheet
+          isin={h.isin}
+          title="Edit details"
+          initial={{ units: act.lot.units, acquiredOn: act.lot.investedOn ?? undefined, investedAmount: act.lot.investedAmount ?? undefined, purchaseYield: act.lot.purchaseYield ?? undefined }}
+          today={today}
+          onClose={() => setAct(null)}
+          onSave={async (v) => {
+            await api.setInvestment(act.lot.id, v);
+            setAct(null);
+            toast('Details updated');
+            refresh();
+          }}
+        />
+      )}
+      {(act?.kind === 'remove' || act?.kind === 'removeAll') && (
+        <Confirm
+          title={act.kind === 'remove' && lots.length > 1 ? 'Remove this purchase?' : 'Remove bond?'}
+          body={
+            act.kind === 'remove' && lots.length > 1
+              ? 'This purchase will be removed from this bond.'
+              : lots.length > 1
+                ? `This bond and its ${lots.length} purchases will be removed from your holdings.`
+                : 'This bond will be removed from your holdings.'
+          }
+          confirm="Yes, remove"
+          busy={busy}
+          track="bond_remove"
+          onClose={() => setAct(null)}
+          onConfirm={async () => {
+            const gone = act.kind === 'remove' ? [act.lot.id] : lots.map((x) => x.id);
+            setBusy(true);
+            try {
+              for (const x of gone) await api.removeHolding(x);
+            } finally {
+              setBusy(false);
+            }
+            const left = lots.filter((x) => !gone.includes(x.id));
+            setAct(null);
+            toast(left.length ? 'Purchase removed' : 'Bond removed');
+            refresh();
+            // Stay on this bond while it has purchases left (the page is opened by one purchase's id).
+            go(left.length ? { name: 'bond', id: left[0].id } : { name: 'external' });
+          }}
+        />
+      )}
       {open && <PayoutSheet date={open} events={events.filter((e) => e.date === open)} onClose={() => setOpen(null)} onChanged={pays.reload} />}
     </>
   );

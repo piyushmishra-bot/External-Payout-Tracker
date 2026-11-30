@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { formatDateNumeric, ISSUER_NAME_MAX, isValidIsin, TEMPLATE_COLUMNS, templateFromGrid, todayIST, type TemplateKey } from '@eh/core';
 import { useApp } from '../app';
 import { ModalArt, Sheet } from '../ui';
@@ -79,9 +79,15 @@ export const MANUAL_MAX = 20;
 const FIELD: Record<keyof BondValues, TemplateKey> = { isin: 'isin', issuer: 'issuer', on: 'investedOn', yld: 'yield', units: 'units', amount: 'invested' };
 
 export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boolean }) {
-  const { api, demo, toast, refresh, go } = useApp();
+  const { api, demo, toast, refresh, go, setUnsaved } = useApp();
   const today = demo?.today ?? todayIST();
   const [list, setList] = useState<BondValues[]>([EMPTY]);
+  // Typed but not saved: leaving the Add holdings page asks first.
+  const dirty = list.some((v) => Object.values(v).some((x) => x.trim()));
+  useEffect(() => {
+    if (page) setUnsaved('manual', dirty);
+  }, [page, dirty, setUnsaved]);
+  useEffect(() => () => setUnsaved('manual', false), [setUnsaved]);
   const [fes, setFes] = useState<FieldErrors[]>([{}]);
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -152,6 +158,7 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
       });
       const n = rows.length;
       toast(n === 1 ? 'Holding added' : `${n} bonds added`);
+      setUnsaved('manual', false);
       refresh();
       onClose?.();
       go({ name: 'external' });
