@@ -2,12 +2,11 @@ import { useEffect, useState, type DragEvent } from 'react';
 import { formatDateNumeric, inr, pct, TEMPLATE_COLUMNS, templateFromGrid, todayIST, type TemplateMerge, type TemplateProblem, type TemplateRow } from '@eh/core';
 import { SubHead, useApp, useLoad } from '../app';
 import type { ReviewRow } from '../api/types';
-import { downloadTemplateCsv, downloadTemplateXlsx, readTemplateFile } from '../templateFile';
+import { downloadTemplateXlsx, readTemplateFile } from '../templateFile';
 import { UploadButton } from '../upload';
 import { Icon } from '../ui';
 import { TERMS_URL } from './AddFlow';
-import { ManualForm, TermsCheck } from './AddPopups';
-import { OnlineSheet } from './OnlineSheet';
+import { bondGrid, BondFields, checkBond, EMPTY, FIELD, ManualForm, TermsCheck, type BondValues, type FieldErrors } from './AddPopups';
 
 /**
  * Add holdings: choose Add manually or Upload template (ISIN, Issuer name, Units, Investment amount, Date of investment,
@@ -36,9 +35,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
   // Step 1: upload a file (several bonds) or add one bond manually.
   const [how, setHow] = useState<'upload' | 'manual'>(mode === 'manual' ? 'manual' : 'upload');
   const [err, setErr] = useState<string | null>(null);
-  // "Fill in online": the template as a sheet on the page, for people without Excel.
-  const [online, setOnline] = useState(false);
-  // Bonds read from a file or the sheet but not saved: leaving the page asks first.
+  // Bonds read from a file but not saved: leaving the page asks first.
   const pending = !!file?.rows.length;
   useEffect(() => setUnsaved('upload', pending), [pending, setUnsaved]);
   useEffect(() => () => setUnsaved('upload', false), [setUnsaved]);
@@ -48,7 +45,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
   // Asked on every upload (not only the first time); Save stays disabled until it is ticked.
   const canSave = !!file?.importId && !!file.rows.length && agree && !busy;
 
-  const load = async (name: string, parsed: { rows: TemplateRow[]; problems: TemplateProblem[]; merged: TemplateMerge[] }) => {
+  const load = async (name: string, parsed: { rows: TemplateRow[]; problems: TemplateProblem[]; merged: TemplateMerge[] }, keepAgree = false) => {
     if (file?.importId) await api.discard(file.importId).catch(() => undefined);
     let loaded: Loaded = { name, rows: [], problems: parsed.problems, merged: parsed.merged };
     if (parsed.rows.length) {
@@ -57,21 +54,73 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
       loaded = { ...loaded, importId: draft.importId, rows: draft.rows };
     }
     setFile(loaded);
-    setAgree(false);
+    if (!keepAgree) setAgree(false);
   };
 
-  const fromSheet = async (parsed: { rows: TemplateRow[]; problems: TemplateProblem[]; merged: TemplateMerge[] }) => {
+  // Edit a bond from the file, remove it, or add another one, right in the table (the same fields as Enter details).
+  const [edit, setEdit] = useState<{ at: number | 'new'; v: BondValues; fe: FieldErrors } | null>(null);
+  const [fixing, setFixing] = useState(false);
+  const valuesOf = (r: ReviewRow): BondValues => ({
+    isin: r.isin ?? '',
+    issuer: r.nameHint ?? r.bond?.issuer ?? '',
+    on: r.acquiredOn ?? '',
+    yld: r.purchaseYield != null ? String(r.purchaseYield) : '',
+    units: r.units != null ? String(r.units) : '',
+    amount: r.investedAmount != null ? String(r.investedAmount) : '',
+  });
+  const applyEdit = async () => {
+    if (!file || !edit) return;
+    const fe = checkBond(edit.v, today);
+    if (Object.keys(fe).length) return setEdit({ ...edit, fe });
+    const list = file.rows.map(valuesOf);
+    if (edit.at === 'new') list.push(edit.v);
+    else list[edit.at] = edit.v;
+    // Checked and matched again like a file, so names and "Details awaited" stay right.
+    const parsed = templateFromGrid([TEMPLATE_COLUMNS.map((c) => c.header), ...list.map(bondGrid)], today);
+    setFixing(true);
     setErr(null);
-    setReading(true);
     try {
-      await load('Online sheet', parsed);
-      api.trackEvent('eh_click', { target: 'sheet_reviewed' });
+      await load(file.name, { rows: parsed.rows, problems: file.problems, merged: file.merged }, true);
+      setEdit(null);
     } catch (x) {
       setErr((x as Error).message);
     } finally {
-      setReading(false);
+      setFixing(false);
     }
   };
+  const removeRow = (i: number) => file && setFile({ ...file, rows: file.rows.filter((_, j) => j !== i) });
+  const editRow = (key: string) =>
+    edit && (
+      <tr className="tpl-edit" key={key}>
+        <td colSpan={5}>
+          <div className="mf">
+            <BondFields
+              i={100 + (edit.at === 'new' ? file?.rows.length ?? 0 : edit.at)}
+              v={edit.v}
+              fe={edit.fe}
+              today={today}
+              many={false}
+              onChange={(k, val) => setEdit({ ...edit, v: { ...edit.v, [k]: val }, fe: { ...edit.fe, [FIELD[k]]: undefined } })}
+              onError={(k, m) => setEdit({ ...edit, fe: { ...edit.fe, [k]: m } })}
+              onRemove={() => setEdit(null)}
+            />
+            <div className="tpl-edit-acts">
+              {edit.at !== 'new' && (
+                <button className="link-btn tpl-remove" onClick={() => (removeRow(edit.at as number), setEdit(null))} disabled={fixing} data-track="review_remove">
+                  Remove bond
+                </button>
+              )}
+              <button className="btn btn-outline btn-sm" onClick={() => setEdit(null)} disabled={fixing} data-track="review_edit_cancel">
+                Cancel
+              </button>
+              <button className="btn btn-primary btn-sm" onClick={applyEdit} disabled={fixing} data-track={edit.at === 'new' ? 'review_add_done' : 'review_edit_done'}>
+                {fixing ? 'Checking…' : edit.at === 'new' ? 'Add bond' : 'Done'}
+              </button>
+            </div>
+          </div>
+        </td>
+      </tr>
+    );
 
   const pick = async (files: File[]) => {
     setErr(null);
@@ -105,7 +154,6 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
       });
       toast('Holdings added');
       setUnsaved('upload', false);
-      setUnsaved('sheet', false);
       try {
         sessionStorage.setItem(ACTIVE_HOLDING_KEY, res.portfolioId);
       } catch {
@@ -131,7 +179,6 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
     const f = [...e.dataTransfer.files];
     if (f.length && !reading) pick(f.slice(0, 1));
   };
-  const sheet = file?.name === 'Online sheet';
   const combined = file?.merged.reduce((n, m) => n + m.rows.length, 0) ?? 0;
 
 
@@ -152,7 +199,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           </span>
           <span className="add-mode-t">
             <b>Upload a file</b>
-            <span>Add many bonds at once with our template, in Excel, CSV or online.</span>
+            <span>Add many bonds at once using our Excel template.</span>
           </span>
           <span className="add-mode-radio" aria-hidden="true" />
         </button>
@@ -207,28 +254,14 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           <button className="btn btn-outline" onClick={() => (api.trackEvent('eh_template_downloaded', { format: 'xlsx' }), downloadTemplateXlsx())}>
             <Icon name="download-2-line" size={16} /> <span><span className="up-dl-w">Download </span>Excel template</span>
           </button>
-          <button className="btn btn-outline" onClick={() => (api.trackEvent('eh_template_downloaded', { format: 'csv' }), downloadTemplateCsv())}>
-            <Icon name="download-2-line" size={16} /> <span><span className="up-dl-w">Download </span>CSV template</span>
-          </button>
         </div>
-        {/* No Excel on the laptop: fill the same template on the page instead of downloading it. */}
-        {!online && (
-          <button className="up-online" onClick={() => setOnline(true)} data-track="sheet_open">
-            <Icon name="pencil-line" size={16} />
-            <span>
-              <b>No Excel?</b> Fill in the template online
-            </span>
-            <Icon name="arrow-right-s-line" size={18} />
-          </button>
-        )}
         <div className={`up-drop ${over ? 'over' : ''}`} onDragOver={(e) => (e.preventDefault(), setOver(true))} onDragLeave={() => setOver(false)} onDrop={onDrop}>
           <Icon name="upload-cloud-2-line" size={28} />
           <span className="up-drop-t trunc">{file ? file.name : 'Drag and drop your file here'}</span>
           <UploadButton track="choose_file" label={reading ? 'Reading…' : file ? 'Choose another file' : 'Choose file'} className="btn btn-primary up-choose" icon={false} accept=".xlsx,.xls,.csv,text/csv" multiple={false} onFiles={pick} />
-          <span className="up-drop-hint">Excel or CSV · {TEMPLATE_COLUMNS.length} columns: {TEMPLATE_COLUMNS.map((c) => c.header.replace(/ \(.*\)$/, '')).join(', ')}</span>
+          <span className="up-drop-hint">Excel file · {TEMPLATE_COLUMNS.length} columns: {TEMPLATE_COLUMNS.map((c) => c.header.replace(/ \(.*\)$/, '')).join(', ')}</span>
         </div>
       </section>
-      {online && <OnlineSheet today={today} onReview={fromSheet} onClose={() => setOnline(false)} />}
       {!file && <AssistedCard />}
       {!file && (
         <section className="bs-card help-row switch-row">
@@ -252,8 +285,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
       {file && file.problems.length > 0 && (
         <div className="errb" role="alert">
           <b>
-            {file.rows.length ? `${file.problems.length} row${file.problems.length === 1 ? '' : 's'} could not be added and will be skipped.` : `We could not read any bonds from this ${sheet ? 'sheet' : 'file'}.`}{' '}
-            {sheet ? 'Please correct the following in the sheet and review again:' : 'Please correct the following and upload again:'}
+            {file.rows.length ? `${file.problems.length} row${file.problems.length === 1 ? '' : 's'} could not be added and will be skipped.` : 'We could not read any bonds from this file.'} Please correct the following and upload again:
           </b>
           <ul className="tpl-problems">
             {file.problems.map((p) => (
@@ -290,8 +322,19 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
                 </tr>
               </thead>
               <tbody>
-                {file.rows.map((r) => (
-                  <tr key={r.key}>
+                {file.rows.map((r, i) =>
+                  edit?.at === i ? (
+                    editRow(r.key)
+                  ) : (
+                  <tr
+                    key={r.key}
+                    className={edit ? '' : 'tap'}
+                    title={edit ? undefined : 'Edit or remove'}
+                    tabIndex={edit ? undefined : 0}
+                    onClick={() => !edit && setEdit({ at: i, v: valuesOf(r), fe: {} })}
+                    onKeyDown={(e) => !edit && (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), setEdit({ at: i, v: valuesOf(r), fe: {} }))}
+                    data-track="review_edit"
+                  >
                     <td>
                       <span className="nm trunc" title={r.bond?.name ?? r.nameHint ?? r.isin}>{r.bond?.name ?? r.nameHint ?? r.isin}</span>
                       {(r.bond?.name || r.nameHint) && <span className="isin">{r.isin}</span>}
@@ -301,10 +344,23 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
                     <td className="nowrap">{r.acquiredOn ? formatDateNumeric(r.acquiredOn) : '–'}</td>
                     <td>{inr(r.investedAmount ?? 0)}</td>
                   </tr>
-                ))}
+                  ),
+                )}
+                {edit?.at === 'new' && editRow('new')}
               </tbody>
             </table>
           </div>
+          {!edit && <span className="tpl-hint">Tap a bond to edit or remove it.</span>}
+          {!edit && (
+            <div className="mf-more">
+            <button type="button" className="mf-another tpl-add" onClick={() => setEdit({ at: 'new', v: EMPTY, fe: {} })} data-track="review_add">
+              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M11 11V5h2v6h6v2h-6v6h-2v-6H5v-2z" fill="currentColor" />
+              </svg>
+              Add another bond
+            </button>
+            </div>
+          )}
 
           {file.merged.length > 0 && (
         // Short note with "View more", like the mandate note on bondscanner.com's SIP screen.
@@ -365,7 +421,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
               {err}
             </span>
           )}
-          <button className="btn btn-primary btn-block" disabled={!canSave} onClick={() => save()} data-track="save_bonds" title={agree ? undefined : 'Please accept the Terms & Conditions to continue'}>
+          <button className="btn btn-primary btn-block" disabled={!canSave || !!edit} onClick={() => save()} data-track="save_bonds" title={agree ? undefined : 'Please accept the Terms & Conditions to continue'}>
             {busy ? 'Saving…' : `Save ${bondCount} bond${bondCount === 1 ? '' : 's'}`}
           </button>
         </>

@@ -71,12 +71,27 @@ export function TermsCheck({ checked, onChange, track }: { checked: boolean; onC
  * Used in the pop-up (one bond, Cancel / Add bond) and on the Add holdings page (page: labels on the left, T&C required),
  * where "+ Add another bond" adds more bonds so several can be saved at once.
  */
-type BondValues = { isin: string; issuer: string; on: string; yld: string; units: string; amount: string };
-type FieldErrors = Partial<Record<TemplateKey, string>>;
-const EMPTY: BondValues = { isin: '', issuer: '', on: '', yld: '', units: '', amount: '' };
+export type BondValues = { isin: string; issuer: string; on: string; yld: string; units: string; amount: string };
+export type FieldErrors = Partial<Record<TemplateKey, string>>;
+export const EMPTY: BondValues = { isin: '', issuer: '', on: '', yld: '', units: '', amount: '' };
 /** Most bonds in one go by hand; more than this is easier with the template. */
 export const MANUAL_MAX = 20;
-const FIELD: Record<keyof BondValues, TemplateKey> = { isin: 'isin', issuer: 'issuer', on: 'investedOn', yld: 'yield', units: 'units', amount: 'invested' };
+export const FIELD: Record<keyof BondValues, TemplateKey> = { isin: 'isin', issuer: 'issuer', on: 'investedOn', yld: 'yield', units: 'units', amount: 'invested' };
+/** One bond's values as a template row (ISIN, Issuer name, Units, Investment amount, Date dd/mm/yyyy, Yield). */
+export const bondGrid = (v: BondValues) => [v.isin.trim(), v.issuer, v.units, v.amount.replace(/,/g, ''), v.on ? formatDateNumeric(v.on) : '', v.yld];
+/** Checks every field of one bond (not just the first wrong one): a field that fails is swapped for a valid example and checked again. */
+export function checkBond(v: BondValues, today: string): FieldErrors {
+  const vals = bondGrid(v);
+  const out: FieldErrors = {};
+  for (let i = 0; i < TEMPLATE_COLUMNS.length; i++) {
+    const p = templateFromGrid([TEMPLATE_COLUMNS.map((c) => c.header), vals], today).problems[0];
+    if (!p?.field) break;
+    out[p.field] = p.message;
+    const ix = TEMPLATE_COLUMNS.findIndex((c) => c.key === p.field);
+    vals[ix] = p.field === 'investedOn' ? formatDateNumeric(today) : TEMPLATE_COLUMNS[ix].example;
+  }
+  return out;
+}
 
 export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boolean }) {
   const { api, demo, toast, refresh, go, setUnsaved } = useApp();
@@ -94,20 +109,8 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
   const [err, setErr] = useState<string | null>(null);
   const many = list.length > 1;
 
-  const grid = (v: BondValues) => [v.isin.trim(), v.issuer, v.units, v.amount.replace(/,/g, ''), v.on ? formatDateNumeric(v.on) : '', v.yld];
-  /** Checks every field of one bond (not just the first wrong one): a field that fails is swapped for a valid example and checked again. */
-  const check = (v: BondValues) => {
-    const vals = grid(v);
-    const out: FieldErrors = {};
-    for (let i = 0; i < TEMPLATE_COLUMNS.length; i++) {
-      const p = templateFromGrid([TEMPLATE_COLUMNS.map((c) => c.header), vals], today).problems[0];
-      if (!p?.field) break;
-      out[p.field] = p.message;
-      const ix = TEMPLATE_COLUMNS.findIndex((c) => c.key === p.field);
-      vals[ix] = p.field === 'investedOn' ? formatDateNumeric(today) : TEMPLATE_COLUMNS[ix].example;
-    }
-    return out;
-  };
+  const grid = bondGrid;
+  const check = (v: BondValues) => checkBond(v, today);
 
   const update = (i: number, k: keyof BondValues, value: string) => {
     setErr(null);
@@ -217,7 +220,7 @@ export function ManualForm({ onClose, page }: { onClose?: () => void; page?: boo
 }
 
 /** One bond's six fields; with more than one bond, a "Bond N" title and Remove. */
-function BondFields({
+export function BondFields({
   i,
   v,
   fe,
