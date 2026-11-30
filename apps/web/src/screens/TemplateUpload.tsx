@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
-import { formatDateNumeric, inr, pct, TEMPLATE_COLUMNS, templateFromGrid, todayIST, type TemplateMerge, type TemplateProblem, type TemplateRow } from '@eh/core';
+import { FILE_MSG, formatDateNumeric, inr, MAX_BONDS_PER_UPLOAD, pct, TEMPLATE_COLUMNS, templateFromGrid, todayIST, type TemplateMerge, type TemplateProblem, type TemplateRow } from '@eh/core';
 import { SubHead, useApp, useLoad } from '../app';
 import type { ReviewRow } from '../api/types';
 import { downloadTemplateXlsx, readTemplateFile } from '../templateFile';
@@ -48,7 +48,10 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
   const load = async (name: string, parsed: { rows: TemplateRow[]; problems: TemplateProblem[]; merged: TemplateMerge[] }, keepAgree = false) => {
     if (file?.importId) await api.discard(file.importId).catch(() => undefined);
     let loaded: Loaded = { name, rows: [], problems: parsed.problems, merged: parsed.merged };
-    if (parsed.rows.length) {
+    // Too many bonds for one save: say so at once, before matching anything.
+    if (parsed.rows.length > MAX_BONDS_PER_UPLOAD)
+      loaded = { name, rows: [], merged: [], problems: [{ row: 0, message: FILE_MSG.tooMany(parsed.rows.length, MAX_BONDS_PER_UPLOAD) }] };
+    else if (parsed.rows.length) {
       // Match against our bond data: known bonds come back with their terms, others as "awaiting".
       const draft = await api.manual(parsed.rows.map((r) => ({ isin: r.isin, nameHint: r.issuerName || undefined, units: r.units, investedAmount: r.investedAmount, acquiredOn: r.acquiredOn, purchaseYield: r.purchaseYield })));
       loaded = { ...loaded, importId: draft.importId, rows: draft.rows };
@@ -291,17 +294,28 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
 
       {file && file.problems.length > 0 && (
         <div className="errb" role="alert">
-          <b>
-            {file.rows.length ? `${file.problems.length} row${file.problems.length === 1 ? '' : 's'} could not be added and will be skipped.` : 'We could not read any bonds from this file.'} Please correct the following and upload again:
-          </b>
-          <ul className="tpl-problems">
-            {file.problems.map((p) => (
-              <li key={`${p.row}-${p.message}`}>
-                {p.row > 0 && `Row ${p.row}${p.isin ? ` (${p.isin})` : ''}: `}
-                {p.message}
-              </li>
-            ))}
-          </ul>
+          {file.problems.every((p) => p.row === 0) ? (
+            // About the whole file (empty, not our template, too many bonds…): the message alone.
+            <b>{file.problems[0].message}</b>
+          ) : (
+            <>
+              <b>
+                {file.rows.length
+                  ? `${file.problems.length} row${file.problems.length === 1 ? '' : 's'} skipped. Fix ${file.problems.length === 1 ? 'it' : 'them'} and upload again, or add ${file.problems.length === 1 ? 'it' : 'them'} below.`
+                  : 'No bonds could be added. Fix these rows and upload again.'}
+              </b>
+              {/* The first 20 rows; a long list would push the page down without helping. */}
+              <ul className="tpl-problems">
+                {file.problems.slice(0, 20).map((p) => (
+                  <li key={`${p.row}-${p.message}`}>
+                    {p.row > 0 && `Row ${p.row}${p.isin ? ` (${p.isin})` : ''}: `}
+                    {p.message}
+                  </li>
+                ))}
+                {file.problems.length > 20 && <li>…and {file.problems.length - 20} more rows</li>}
+              </ul>
+            </>
+          )}
         </div>
       )}
 

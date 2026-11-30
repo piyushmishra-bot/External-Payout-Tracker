@@ -1,4 +1,4 @@
-import { TEMPLATE_COLUMNS, templateCsv, templateFromGrid } from '@eh/core';
+import { FILE_MSG, TEMPLATE_COLUMNS, templateCsv, templateFromGrid } from '@eh/core';
 import { parseCsv } from '../../api/src/parsers/grid';
 
 const FILE_BASE = 'BondScanner_External_Holdings_Template';
@@ -55,11 +55,19 @@ export async function downloadTemplateXlsx() {
 /** Reads a filled template (.xlsx or .csv) in the browser. */
 export async function readTemplateFile(file: File, today: string) {
   const name = file.name.toLowerCase();
+  const fail = (message: string) => ({ rows: [], merged: [], problems: [{ row: 0, message }] });
+  if (!/\.(csv|xlsx|xls)$/.test(name)) return fail(FILE_MSG.wrongType);
+  if (!file.size) return fail(FILE_MSG.empty);
   if (name.endsWith('.csv')) return templateFromGrid(parseCsv((await file.text()).replace(/^﻿/, '')), today);
   if (name.endsWith('.xlsx')) {
     const ExcelJS = (await import('exceljs')).default;
     const wb = new ExcelJS.Workbook();
-    await wb.xlsx.load(await file.arrayBuffer());
+    // A damaged or renamed file: one clear message, not the library's technical error.
+    try {
+      await wb.xlsx.load(await file.arrayBuffer());
+    } catch {
+      return fail(FILE_MSG.unreadable);
+    }
     // The Holdings sheet if present, otherwise the first sheet that has an ISIN column.
     const sheets = wb.worksheets.slice().sort((a, b) => Number(b.name === 'Holdings') - Number(a.name === 'Holdings'));
     for (const ws of sheets) {
@@ -68,14 +76,15 @@ export async function readTemplateFile(file: File, today: string) {
         grid.push((r.values as unknown[]).slice(1).map((v: any) => (v && typeof v === 'object' && !(v instanceof Date) ? v.result ?? v.text ?? v.richText?.map((t: any) => t.text).join('') ?? '' : v))),
       );
       const res = templateFromGrid(grid, today);
-      if (res.rows.length || !res.problems[0]?.message.startsWith('This file is not in our holdings template')) return res;
+      if (res.rows.length || (res.problems[0]?.message !== FILE_MSG.notTemplate && res.problems[0]?.message !== FILE_MSG.empty)) return res;
     }
-    return templateFromGrid([], today);
+    // No sheet with our columns: empty workbook, or not our template.
+    return wb.worksheets.some((ws) => ws.actualRowCount > 0) ? fail(FILE_MSG.notTemplate) : fail(FILE_MSG.empty);
   }
   if (name.endsWith('.xls')) {
     // Many ".xls" exports are really text: tab-separated, CSV or an HTML table. Real (binary) .xls is not read in the browser.
     const buf = new Uint8Array(await file.arrayBuffer());
-    if (buf[0] === 0xd0 && buf[1] === 0xcf) return { rows: [], merged: [], problems: [{ row: 0, message: 'This is an older Excel file (.xls). Please save it as .xlsx or .csv (File → Save As in Excel) and upload it again.' }] };
+    if (buf[0] === 0xd0 && buf[1] === 0xcf) return fail(FILE_MSG.oldXls);
     const text = new TextDecoder('utf-8').decode(buf).replace(/^﻿/, '');
     if (/<table/i.test(text)) {
       const doc = new DOMParser().parseFromString(text, 'text/html');
@@ -84,5 +93,5 @@ export async function readTemplateFile(file: File, today: string) {
     }
     return templateFromGrid(parseCsv(text), today);
   }
-  return { rows: [], merged: [], problems: [{ row: 0, message: 'Please upload the template as an .xlsx or .csv file. For PDFs or other formats, use Send a file below.' }] };
+  return fail(FILE_MSG.wrongType);
 }

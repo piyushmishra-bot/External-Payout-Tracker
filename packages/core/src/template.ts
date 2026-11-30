@@ -88,15 +88,30 @@ const num = (v: unknown) => (v == null || String(v).trim() === '' ? NaN : typeof
  * The same ISIN bought on different dates stays as separate rows (separate purchases). Rows with the same ISIN
  * and the same date of investment are combined: units and amounts added, yield averaged by amount invested.
  */
+/** Upload messages: short, say what is wrong and what to do. Row 0 = about the whole file (no "Row n" in front). */
+export const FILE_MSG = {
+  notTemplate: "This isn't our template. Download it, add your bonds and upload it.",
+  noBonds: 'This file has no bonds. Add one bond per row under the headings.',
+  empty: 'This file is empty. Add your bonds and upload it again.',
+  unreadable: "We couldn't open this file. Save it again in Excel and upload it.",
+  wrongType: 'Upload an Excel or CSV file. For other formats, use Send us your file.',
+  oldXls: 'This is an old Excel format (.xls). Save it as .xlsx and upload it.',
+  missingColumns: (cols: string[]) => `Columns missing: ${cols.join(', ')}. Use our template.`,
+  tooMany: (n: number, max: number) => `This file has ${n.toLocaleString('en-IN')} bonds. Upload up to ${max} at a time.`,
+};
+/** Most bonds saved in one go (the server takes up to 200 rows). */
+export const MAX_BONDS_PER_UPLOAD = 200;
+
 export function templateFromGrid(grid: unknown[][], today: ISODate): { rows: TemplateRow[]; problems: TemplateProblem[]; merged: TemplateMerge[] } {
   const hi = grid.findIndex((r) => r.some((c) => ALIASES.isin.includes(norm(c))));
-  if (hi < 0) return { rows: [], merged: [], problems: [{ row: 1, message: 'This file is not in our holdings template. Please download the template, fill it in and upload it again.' }] };
+  if (!grid.some((r) => r.some((c) => String(c ?? '').trim()))) return { rows: [], merged: [], problems: [{ row: 0, message: FILE_MSG.empty }] };
+  if (hi < 0) return { rows: [], merged: [], problems: [{ row: 0, message: FILE_MSG.notTemplate }] };
   const head = grid[hi].map(norm);
   const col = {} as Record<TemplateKey, number>;
   for (const c of TEMPLATE_COLUMNS) col[c.key] = ALIASES[c.key].map((a) => head.indexOf(a)).find((i) => i >= 0) ?? -1;
   // Issuer name is optional, so a file without that column is fine.
   const missing = TEMPLATE_COLUMNS.filter((c) => c.key !== 'issuer' && col[c.key] < 0).map((c) => c.header);
-  if (missing.length) return { rows: [], merged: [], problems: [{ row: hi + 1, message: `Missing columns: ${missing.join(', ')}. Please use the downloaded template.` }] };
+  if (missing.length) return { rows: [], merged: [], problems: [{ row: 0, message: FILE_MSG.missingColumns(missing) }] };
 
   const rows: TemplateRow[] = [];
   const problems: TemplateProblem[] = [];
@@ -145,7 +160,7 @@ export function templateFromGrid(grid: unknown[][], today: ISODate): { rows: Tem
     m.rows.push(rowNo);
     merges.set(lot, m);
   });
-  if (!rows.length && !problems.length) problems.push({ row: hi + 2, message: 'The file has no bonds. Please add one bond per row below the header.' });
+  if (!rows.length && !problems.length) problems.push({ row: 0, message: FILE_MSG.noBonds });
   return { rows, problems, merged: [...merges.values()] };
 }
 
