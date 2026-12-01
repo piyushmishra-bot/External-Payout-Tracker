@@ -11,7 +11,7 @@ interface PickedFile {
   status?: FileResult['status'];
   message?: string;
 }
-/** Add manually: ISIN, date of investment, units, invested amount, yield. Bond terms come from the ISIN. */
+/** Add manually: ISIN, date of settlement, units, invested amount, yield. Bond terms come from the ISIN. */
 interface ManualBond {
   isin: string;
   units: number;
@@ -438,7 +438,7 @@ function ManualSection({ bonds, setBonds }: { bonds: ManualBond[]; setBonds: (b:
   const add = () => {
     setShow(true);
     if (bad.isin) return setErr('Enter a valid 12-character ISIN.');
-    if (bad.on) return setErr('Enter the date of investment. It cannot be in the future.');
+    if (bad.on) return setErr('Enter the date of settlement. It cannot be in the future.');
     if (bad.units) return setErr('Enter the number of units as a whole number.');
     if (bad.amount) return setErr('Enter the amount invested.');
     if (bad.yld) return setErr('Enter the yield at purchase, between 0% and 50%.');
@@ -464,7 +464,7 @@ function ManualSection({ bonds, setBonds }: { bonds: ManualBond[]; setBonds: (b:
             <b className="h-card" style={{ fontSize: 16, display: 'block' }}>
               Add manually
             </b>
-            <span className="small subtle">ISIN, date of investment, units, amount and yield</span>
+            <span className="small subtle">ISIN, date of settlement, units, amount and yield</span>
           </span>
         </span>
         <span role="switch" aria-checked={open} className={`switch ${open ? 'on' : ''}`}>
@@ -498,7 +498,7 @@ function ManualSection({ bonds, setBonds }: { bonds: ManualBond[]; setBonds: (b:
           )}
           <div className="grid2">
             <div className="field">
-              <label htmlFor="mdate">Date of investment</label>
+              <label htmlFor="mdate">Date of settlement</label>
               <input id="mdate" type="date" className={cls(bad.on)} max={today} value={on} onChange={(e) => setOn(e.target.value)} />
             </div>
             <div className="field">
@@ -669,7 +669,7 @@ function KeepSheet({ onClose }: { onClose: () => void }) {
       <h3 className="h-card">Data we store</h3>
       <dl className="keep">
         <dt>What we store</dt>
-        <dd>The bonds you confirm: ISIN, units, date of investment, invested amount, yield, bond terms (coupon, maturity, payout dates), statement date and holding name.</dd>
+        <dd>The bonds you confirm: ISIN, units, date of settlement, invested amount, yield, bond terms (coupon, maturity, payout dates), statement date and holding name.</dd>
         <dt>Why</dt>
         <dd>To display your holdings, payout calendar and portfolio report, and to send payout and maturity reminders.</dd>
         <dt>What we do not store</dt>
@@ -1017,7 +1017,7 @@ export function InvestmentSheet({ isin, initial, today, onClose, onSave, intro, 
     if (new RegExp(`^\\d{0,10}(\\.\\d{0,${d}})?$`).test(v)) set(v);
   };
   // Shown in red under each field after Save.
-  const MSG = { on: 'Please enter a valid date of investment', units: 'Units must be a whole number greater than 0', amount: 'Investment amount must be greater than ₹0', yld: 'Yield must be between 0% and 50%' };
+  const MSG = { on: 'Please enter a valid date of settlement', units: 'Units must be a whole number greater than 0', amount: 'Investment amount must be greater than ₹0', yld: 'Yield must be between 0% and 50%' };
   const fieldErr = (k: keyof typeof bad) =>
     show && bad[k] ? (
       <span className="field-err" role="alert">
@@ -1049,7 +1049,7 @@ export function InvestmentSheet({ isin, initial, today, onClose, onSave, intro, 
       <div className="grid2">
         <div className="field">
           <label htmlFor="sdate">
-            Date of investment<span className="req" aria-hidden="true">*</span>
+            Date of settlement<span className="req" aria-hidden="true">*</span>
           </label>
           <input id="sdate" type="date" className={cls(bad.on)} max={today} value={on} onChange={(e) => setOn(e.target.value)} />
           {fieldErr('on')}

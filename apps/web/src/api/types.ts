@@ -137,7 +137,7 @@ export interface CommitBody {
   soldIsins?: string[];
   /** append: save into a new holding instead of an existing one. */
   newHolding?: boolean;
-  /** append: saved rows (same ISIN and date of investment) replaced by this upload's rows. */
+  /** append: saved rows (same ISIN and date of settlement) replaced by this upload's rows. */
   replaceLots?: { isin: string; acquiredOn: string }[];
   /** Extra imports (more files, typed bonds), closed together with this one. */
   alsoImportIds?: string[];
@@ -187,7 +187,7 @@ export interface Api {
   overview(scope?: string): Promise<Overview>;
   payouts(opts?: { scope?: string; from?: string; to?: string }): Promise<{ today: string; payouts: Payout[] }>;
   setReceived(holdingId: string, scheduledDate: string, received: boolean): Promise<void>;
-  /** Add details: date of investment, units, invested amount, yield. */
+  /** Add details: date of settlement, units, invested amount, yield. */
   setInvestment(holdingId: string, v: Investment): Promise<void>;
   /** Add bond terms for a bond still awaiting data (kept for API compatibility). */
   addDetails(holdingId: string, terms: CustomTerms): Promise<void>;

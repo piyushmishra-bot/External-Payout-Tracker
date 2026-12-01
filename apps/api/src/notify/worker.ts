@@ -100,7 +100,7 @@ export async function syncBonds(db: Db, bonds: BondService, askDetailsAfter = 4)
           r.user_id,
           `${r.user_id}:details_needed:${r.id}`,
           `Complete your investment details for ${r.isin}`,
-          `This bond in ${r.portfolio} is not yet in our records. Add the date of investment, units, invested amount and yield so your holding is complete.`,
+          `This bond in ${r.portfolio} is not yet in our records. Add the date of settlement, units, invested amount and yield so your holding is complete.`,
           `bondscanner://holdings?tab=external&details=${r.id}`,
           JSON.stringify({ holdingId: r.id, isin: r.isin }),
         ],

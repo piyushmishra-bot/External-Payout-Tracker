@@ -330,7 +330,7 @@ export function BondFields({
         </div>
         <div className="field">
           <label htmlFor={id('on')}>
-            Date of investment<span className="req" aria-hidden="true">*</span>
+            Date of settlement<span className="req" aria-hidden="true">*</span>
           </label>
           <div className="mf-in">
             <input id={id('on')} className={cls('investedOn')} aria-invalid={!!fe.investedOn} aria-required="true" type="date" max={today} value={v.on} onChange={set('on')} />

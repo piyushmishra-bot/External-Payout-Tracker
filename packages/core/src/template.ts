@@ -12,7 +12,7 @@ export const TEMPLATE_COLUMNS = [
   { key: 'issuer', header: 'Issuer name', example: 'UGRO Capital Limited', note: 'Company that issued the bond (optional: filled in from our bond data when left blank)' },
   { key: 'units', header: 'Units', example: '2', note: 'Whole number of units (bonds/debentures) you hold' },
   { key: 'invested', header: 'Investment amount (₹)', example: '199500', note: 'Total amount you paid for these units' },
-  { key: 'investedOn', header: 'Date of investment', example: '10/11/2026', note: 'dd/mm/yyyy' },
+  { key: 'investedOn', header: 'Date of settlement', example: '10/11/2026', note: 'dd/mm/yyyy' },
   { key: 'yield', header: 'Yield (% p.a.)', example: '11.65', note: 'Yield at which you bought, e.g. 11.65' },
 ] as const;
 
@@ -36,7 +36,7 @@ export interface TemplateRow {
   /** Yield at purchase, % a year. */
   purchaseYield: number;
 }
-/** Several rows for the same ISIN and the same date of investment, combined into one row. */
+/** Several rows for the same ISIN and the same date of settlement, combined into one row. */
 export interface TemplateMerge {
   isin: string;
   acquiredOn: ISODate;
@@ -57,7 +57,7 @@ const ALIASES: Record<TemplateKey, string[]> = {
   issuer: ['issuername', 'issuer', 'nameofissuer', 'company', 'companyname', 'bondname'],
   units: ['units', 'quantity', 'qty', 'noofunits', 'unitsheld'],
   invested: ['investmentamount', 'investmentamountrs', 'investedamount', 'investedamountrs', 'amountinvested', 'investment', 'totalinvested', 'amount'],
-  investedOn: ['dateofinvestment', 'investmentdate', 'purchasedate', 'dateofpurchase', 'boughton', 'date'],
+  investedOn: ['dateofsettlement', 'settlementdate', 'settledon', 'dateofinvestment', 'investmentdate', 'purchasedate', 'dateofpurchase', 'boughton', 'date'],
   yield: ['yieldpa', 'yield', 'ytm', 'yieldatpurchase', 'purchaseyield', 'xirr'],
 };
 const MON: Record<string, number> = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -86,7 +86,7 @@ const num = (v: unknown) => (v == null || String(v).trim() === '' ? NaN : typeof
 /**
  * Reads a filled template (header row, then one bond per row). Rows with problems are listed, not saved.
  * The same ISIN bought on different dates stays as separate rows (separate purchases). Rows with the same ISIN
- * and the same date of investment are combined: units and amounts added, yield averaged by amount invested.
+ * and the same date of settlement are combined: units and amounts added, yield averaged by amount invested.
  */
 /** Upload messages: short, say what is wrong and what to do. Row 0 = about the whole file (no "Row n" in front). */
 export const FILE_MSG = {
@@ -136,10 +136,10 @@ export function templateFromGrid(grid: unknown[][], today: ISODate): { rows: Tem
     if (!(Number.isInteger(units) && units > 0)) return bad('units', 'Units must be a whole number greater than 0');
     const invested = num(get('invested'));
     if (!(invested > 0)) return bad('invested', 'Investment amount must be greater than ₹0');
-    if (!str('investedOn')) return bad('investedOn', 'Please enter the date of investment');
+    if (!str('investedOn')) return bad('investedOn', 'Please enter the date of settlement');
     const acquiredOn = parseTemplateDate(get('investedOn'));
     if (!acquiredOn) return bad('investedOn', 'Please enter a valid date (dd/mm/yyyy)');
-    if (acquiredOn > today) return bad('investedOn', 'Date of investment cannot be a future date');
+    if (acquiredOn > today) return bad('investedOn', 'Date of settlement cannot be a future date');
     const purchaseYield = num(get('yield'));
     if (!(purchaseYield > 0 && purchaseYield <= 50)) return bad('yield', 'Yield must be between 0% and 50%');
     const amount = Math.round(invested * 100) / 100;

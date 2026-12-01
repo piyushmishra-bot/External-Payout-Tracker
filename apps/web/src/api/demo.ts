@@ -196,7 +196,7 @@ export class DemoApi implements Api {
     return first;
   }
   async setInvestment(holdingId: string, v: { units: number; acquiredOn: string; investedAmount: number; purchaseYield: number }) {
-    if (v.acquiredOn > this.today) throw new ApiError(400, 'invalid_date', 'Date of investment cannot be in the future');
+    if (v.acquiredOn > this.today) throw new ApiError(400, 'invalid_date', 'Date of settlement cannot be in the future');
     const h = this.holdings.find((x) => x.id === holdingId);
     if (!h) throw new ApiError(404, 'holding_not_found', 'Holding not found');
     Object.assign(h, { units: v.units, acquiredOn: v.acquiredOn, investedAmount: v.investedAmount, purchaseYield: v.purchaseYield });

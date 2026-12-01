@@ -360,7 +360,7 @@ export class HoldingsService {
   /** Investment entry for a holding (date, units, invested amount, yield), from "Add details". */
   async setInvestment(userId: string, holdingId: string, v: { units: number; acquiredOn: string; investedAmount: number; purchaseYield: number; issuerName?: string }, today: string) {
     if (!(v.units > 0)) throw new HttpError(400, 'invalid_units', 'Units must be a whole number greater than 0.');
-    if (v.acquiredOn > today) throw new HttpError(400, 'invalid_date', 'Date of investment cannot be a future date.');
+    if (v.acquiredOn > today) throw new HttpError(400, 'invalid_date', 'Date of settlement cannot be a future date.');
     const r = await this.db.query(
       `UPDATE eh_holdings h SET units=$1, acquired_on=$2, invested_amount=$3, purchase_yield=$4, issuer_name=COALESCE($7, h.issuer_name), details_requested_at=NULL, updated_at=now()
          FROM eh_portfolios p
@@ -459,7 +459,7 @@ export class HoldingsService {
       soldIsins?: string[];
       /** append: save into a new holding ("My holdings 2", …) instead of an existing one. */
       newHolding?: boolean;
-      /** append: saved rows (same ISIN and date of investment) replaced by this upload's rows. */
+      /** append: saved rows (same ISIN and date of settlement) replaced by this upload's rows. */
       replaceLots?: { isin: string; acquiredOn: ISODate }[];
       statementDate?: string | null;
       /** Resolved ownership: 'family' for someone else's statement (user confirmed permission). */
@@ -469,10 +469,10 @@ export class HoldingsService {
   ) {
     if (!input.rows.length) throw new HttpError(400, 'no_rows', 'Please add at least one bond.');
     const isins = input.rows.map((r) => r.isin);
-    // One row per bond per date of investment: the same bond bought on different dates is kept as separate rows.
+    // One row per bond per date of settlement: the same bond bought on different dates is kept as separate rows.
     const lotOf = (isin: string, on?: string | null) => `${isin}|${on ?? ''}`;
     const lots = input.rows.map((r) => lotOf(r.isin, r.acquiredOn));
-    if (new Set(lots).size !== lots.length) throw new HttpError(400, 'duplicate_isin', 'Each bond can be added only once for a date of investment.');
+    if (new Set(lots).size !== lots.length) throw new HttpError(400, 'duplicate_isin', 'Each bond can be added only once for a date of settlement.');
     if (input.rows.some((r) => !(r.units > 0))) throw new HttpError(400, 'invalid_units', 'Units must be more than 0');
     const terms = await this.bonds.getMany(input.rows.map((r) => r.isin));
     const unknown = input.rows.filter((r) => !r.customTerms && !r.notify && !terms.has(r.isin)).map((r) => r.isin);

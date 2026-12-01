@@ -9,7 +9,7 @@ import { TERMS_URL } from './AddFlow';
 import { bondGrid, BondFields, checkBond, EMPTY, FIELD, ManualForm, TermsCheck, type BondValues, type FieldErrors } from './AddPopups';
 
 /**
- * Add holdings: choose Add manually or Upload template (ISIN, Issuer name, Units, Investment amount, Date of investment,
+ * Add holdings: choose Add manually or Upload template (ISIN, Issuer name, Units, Investment amount, Date of settlement,
  * Yield), or send a file in any format for our team to add within 24 hours.
  * The file is read in the browser, then matched against the bond directory by ISIN (POST /imports/manual).
  * Bonds in the directory get their terms and payouts; others are saved with what the user gave
@@ -235,20 +235,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
             <h3 className="h-card">Bond details</h3>
             <ManualForm page />
           </section>
-          <section className="bs-card help-row switch-row">
-            <div className="help-top">
-              <span className="help-ic">
-                <Icon name="upload-cloud-2-line" size={22} />
-              </span>
-              <span className="help-t">
-                <b>Have many bonds? Upload a file instead.</b>
-                <span>Download our template, add your bond details and upload the file.</span>
-              </span>
-              <button className="btn btn-outline help-btn" onClick={() => (setHow('upload'), window.scrollTo({ top: 0, behavior: 'smooth' }))} data-track="switch_to_upload">
-                Upload a file
-              </button>
-            </div>
-          </section>
+          <AssistedCard title="Have it in another format? Share it with us" />
       </div>
       {how === 'upload' && (
         <>
@@ -273,22 +260,6 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
       </section>
       {/* Also shown again when every bond of a loaded file has been removed, so there is a way forward. */}
       {!file?.rows.length && <AssistedCard />}
-      {!file?.rows.length && (
-        <section className="bs-card help-row switch-row">
-          <div className="help-top">
-            <span className="help-ic">
-              <Icon name="pencil-line" size={22} />
-            </span>
-            <span className="help-t">
-              <b>Only a few bonds? Enter details instead.</b>
-              <span>Type in each bond's details, one or more at a time.</span>
-            </span>
-            <button className="btn btn-outline help-btn" onClick={() => (setHow('manual'), window.scrollTo({ top: 0, behavior: 'smooth' }))} data-track="switch_to_manual">
-              Enter details
-            </button>
-          </div>
-        </section>
-      )}
       </>
       )}
 
@@ -339,7 +310,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
                   <th>Issuer</th>
                   <th>Units</th>
                   <th>Yield</th>
-                  <th>Date of investment</th>
+                  <th>Date of settlement</th>
                   <th>Investment amount</th>
                 </tr>
               </thead>
@@ -397,7 +368,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
           <Icon name="information-line" size={16} />
           <div className="note-body">
             <span>
-              {combined} rows with the same ISIN and date of investment have been combined into {file.merged.length}.
+              {combined} rows with the same ISIN and date of settlement have been combined into {file.merged.length}.
             </span>
             {more && (
               <ul>
@@ -475,7 +446,7 @@ export function TemplateUpload({ to, mode }: { to?: string; mode?: 'upload' | 'm
  * "Send us your holdings in any format": any file (broker statement PDF, screenshot, Excel), up to 4 MB.
  * Our team adds the holdings within 24 hours; the holdings page shows the status.
  */
-function AssistedCard() {
+function AssistedCard({ title = "Can't use our template? Send us your file" }: { title?: string }) {
   const { api } = useApp();
   const [f, setF] = useState<File | null>(null);
   const [note, setNote] = useState('');
@@ -518,7 +489,7 @@ function AssistedCard() {
           <Icon name="customer-service-2-line" size={22} />
         </span>
         <span className="help-t">
-          <b>Can't use our template? Send us your file</b>
+          <b>{title}</b>
           <span>Share your file with us. We will add your holdings within 24 hours and notify you.</span>
         </span>
         {!f && <UploadButton track="help_send_file" label="Send a file" className="btn btn-outline help-btn" icon={false} accept="*/*" multiple={false} onFiles={(fs) => (setErr(null), setF(fs[0] ?? null))} />}

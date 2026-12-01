@@ -493,7 +493,7 @@ function AddForVisitor({ adminKey, request, onClose, onDone }: { adminKey: strin
     <Sheet onClose={onClose} label="Add holdings for this visitor">
       <h3 className="h-card">Add holdings for {who(request.name, request.userId)}</h3>
       <p className="admin-note" style={{ margin: 0 }}>
-        From “{request.fileName}”. Fill our template with their bonds (ISIN, issuer name, units, investment amount, date of investment, yield) and upload it here.
+        From “{request.fileName}”. Fill our template with their bonds (ISIN, issuer name, units, investment amount, date of settlement, yield) and upload it here.
       </p>
       <div className="admin-acts">
         <button className="btn btn-outline btn-sm" onClick={() => downloadTemplateXlsx()}>

@@ -385,7 +385,7 @@ describe('v2: Whose holdings? (EH_OWNERSHIP_CHECK=true)', () => {
   });
 });
 
-describe('Add manually: ISIN, date of investment, units, invested amount, yield', () => {
+describe('Add manually: ISIN, date of settlement, units, invested amount, yield', () => {
   it('stores the investment entry and returns it with the bond', async () => {
     const row = { isin: 'INE0PNL07049', units: 3, acquiredOn: '2026-10-01', investedAmount: 30150.5, purchaseYield: 9.95 };
     const m = (await app.inject({ method: 'POST', url: `${P}/imports/manual`, headers: H, payload: { rows: [row] } })).json();
@@ -414,7 +414,7 @@ describe('Details awaited: still missing after a day → ask the user', () => {
     const aw = (await overview()).awaiting.find((a: any) => a.isin === UNKNOWN);
     expect(aw.detailsRequested).toBe(true);
     expect(msg[0].link).toContain(`details=${aw.id}`);
-    // Add details = date of investment, units, invested amount, yield (same as Add manually).
+    // Add details = date of settlement, units, invested amount, yield (same as Add manually).
     const inv = await app.inject({ method: 'PUT', url: `${P}/holdings/${aw.id}/investment`, headers: H, payload: { units: 5, acquiredOn: '2026-09-01', investedAmount: 5100, purchaseYield: 11.2 } });
     expect(inv.statusCode).toBe(200);
     const future = await app.inject({ method: 'PUT', url: `${P}/holdings/${aw.id}/investment`, headers: H, payload: { units: 5, acquiredOn: '2099-01-01', investedAmount: 5100, purchaseYield: 11.2 } });

@@ -68,7 +68,7 @@ put('14_Family_member_PAN.pdf', await pdf(['CDSL Consolidated Account Statement'
 
 // Holdings template (the only upload format now): a clean one in CSV and Excel, and one with mistakes.
 const T_HEAD = TEMPLATE_COLUMNS.map((c) => c.header);
-// ISIN, Issuer name, Units, Investment amount, Date of investment, Yield. INE0UNK07017 is valid but in no directory → "fetching details".
+// ISIN, Issuer name, Units, Investment amount, Date of settlement, Yield. INE0UNK07017 is valid but in no directory → "fetching details".
 const T_ROWS = [
   ['INE583D08081', 'UGRO Capital Limited', '3', '299250', '10/11/2026', '12.45'],
   ['INE134E07ED4', 'Power Finance Corporation', '2', '20100', '01/11/2026', '5.4'],

@@ -301,14 +301,14 @@ describe('statement ownership', () => {
   });
 });
 
-describe('holdings template (ISIN, Units, Investment amount, Date of investment, Yield)', () => {
+describe('holdings template (ISIN, Units, Investment amount, Date of settlement, Yield)', () => {
   const T = '2026-11-19';
   const head: string[] = TEMPLATE_COLUMNS.map((c) => c.header);
   const example: string[] = TEMPLATE_COLUMNS.map((c) => c.example);
   const good = ['INE134E07ED4', 'Power Finance Corporation', '2', '₹20,100', '01/11/2026', '5.4%'];
 
   it('has exactly the six required columns and ships empty (header row only)', () => {
-    expect(head).toEqual(['ISIN', 'Issuer name', 'Units', 'Investment amount (₹)', 'Date of investment', 'Yield (% p.a.)']);
+    expect(head).toEqual(['ISIN', 'Issuer name', 'Units', 'Investment amount (₹)', 'Date of settlement', 'Yield (% p.a.)']);
     expect(templateCsv()).toBe(head.join(',') + '\r\n');
     expect(templateFromGrid([head], T).problems[0].message).toContain('no bonds');
   });
@@ -364,12 +364,12 @@ describe('holdings template (ISIN, Units, Investment amount, Date of investment,
 
   it('needs the template columns and accepts other header spellings and dates', () => {
     expect(templateFromGrid([['ISIN', 'Qty'], ['INE134E07ED4', '2']], T).problems[0].message).toContain('Columns missing');
-    expect(templateFromGrid([['ISIN', 'Units', 'Investment amount', 'Date of investment'], ['INE134E07ED4', '2', '20000', '01/11/2026']], T).problems[0].message).toContain('Yield');
+    expect(templateFromGrid([['ISIN', 'Units', 'Investment amount', 'Date of settlement'], ['INE134E07ED4', '2', '20000', '01/11/2026']], T).problems[0].message).toContain('Yield');
     expect(templateFromGrid([['Name'], ['x']], T).problems[0].message).toBe(FILE_MSG.notTemplate);
     // Whole-file messages carry row 0, so the screen shows them without a "Row n" in front.
     expect(templateFromGrid([], T).problems).toEqual([{ row: 0, message: FILE_MSG.empty }]);
     expect(templateFromGrid([[''], ['  ']], T).problems[0].message).toBe(FILE_MSG.empty);
-    expect(templateFromGrid([['ISIN', 'Units']], T).problems[0]).toEqual({ row: 0, message: FILE_MSG.missingColumns(['Investment amount (₹)', 'Date of investment', 'Yield (% p.a.)']) });
+    expect(templateFromGrid([['ISIN', 'Units']], T).problems[0]).toEqual({ row: 0, message: FILE_MSG.missingColumns(['Investment amount (₹)', 'Date of settlement', 'Yield (% p.a.)']) });
     expect(FILE_MSG.tooMany(10000, 200)).toBe('This file has 10,000 bonds. Upload up to 200 at a time.');
     expect(templateFromGrid([['isin code', 'Company', 'Quantity', 'Invested Amount', 'Purchase date', 'YTM'], ['INE134E07ED4', 'PFC', 3, 30000, new Date(Date.UTC(2026, 9, 5)), 9.5]], T).rows[0]).toMatchObject({ issuerName: 'PFC', units: 3, investedAmount: 30000, acquiredOn: '2026-10-05', purchaseYield: 9.5 });
     expect(parseTemplateDate('05-Oct-2026')).toBe('2026-10-05');

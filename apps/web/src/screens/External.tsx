@@ -197,7 +197,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'How do I add my bonds?',
-    a: 'Click Add external holdings and choose one of the following, Enter details, to type the ISIN, issuer name, date of investment, yield, units and investment amount for each bond; or Upload a file, to upload our Excel template with one bond per row. If you have a broker statement or screenshot instead, share it with us and we will add your holdings within 24 hours.',
+    a: 'Click Add external holdings and choose one of the following, Enter details, to type the ISIN, issuer name, date of settlement, yield, units and investment amount for each bond; or Upload a file, to upload our Excel template with one bond per row. If you have a broker statement or screenshot instead, share it with us and we will add your holdings within 24 hours.',
   },
   {
     q: 'Where do the payout dates and amounts come from?',
@@ -205,7 +205,7 @@ const FAQS: { q: string; a: string }[] = [
   },
   {
     q: 'I bought the same bond more than once. How do I add it?',
-    a: 'Add one row for each date of investment. Rows with the same ISIN and the same date of investment are combined into one. If you have already added a bond with the same date, we will ask whether to replace it or keep both.',
+    a: 'Add one row for each date of settlement. Rows with the same ISIN and the same date of settlement are combined into one. If you have already added a bond with the same date, we will ask whether to replace it or keep both.',
   },
   {
     q: 'How do I update or remove my bonds?',

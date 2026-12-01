@@ -93,17 +93,17 @@ export function BondScreen({ id }: { id: string }) {
             ))}
           </div>
 
-          <h3 className="bs-h2">Transactions</h3>
-          <div className="wrap txn-tabs" role="group" aria-label="Transactions">
+          <h3 className="bs-h2">Investment History</h3>
+          <div className="wrap txn-tabs" role="group" aria-label="Investment History">
             <button className="chip" aria-pressed="true">
-              Buy transactions
+              Buy
             </button>
           </div>
           <div className="txn-list">
             {lots.map((x) => (
               <button type="button" className="txn tap" key={x.id} onClick={() => setAct({ kind: 'menu', lot: x })} data-track="bond_txn_open">
                 <span className="l">
-                  <b>{x.investedOn ? `Invested on ${formatDateNumeric(x.investedOn)}` : 'Investment'}</b>
+                  <b>{x.investedOn ? `Settled on ${formatDateNumeric(x.investedOn)}` : 'Investment'}</b>
                   <span>Inv amt. {x.investedAmount ? inr(x.investedAmount) : '–'}</span>
                 </span>
                 <span className="r">
@@ -155,7 +155,7 @@ export function BondScreen({ id }: { id: string }) {
       </div>
       {act?.kind === 'menu' && (
         <Sheet onClose={() => setAct(null)} label="Transaction">
-          <h3 className="h-card">{act.lot.investedOn ? `Invested on ${formatDateNumeric(act.lot.investedOn)}` : 'Investment'}</h3>
+          <h3 className="h-card">{act.lot.investedOn ? `Settled on ${formatDateNumeric(act.lot.investedOn)}` : 'Investment'}</h3>
           <p className="p small muted">
             {act.lot.units} units{act.lot.investedAmount ? ` · ${inr(act.lot.investedAmount)}` : ''}
             {act.lot.purchaseYield != null ? ` · @${pct(act.lot.purchaseYield)}` : ''}

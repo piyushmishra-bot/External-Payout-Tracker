@@ -1458,7 +1458,7 @@ b, strong { font-weight: 600; }
   .ep-cta { width: 100%; }
 }
 
-/* Table headings: Grey 500 text (Issuer, Date of investment, Yield, Units, Investment amount) */
+/* Table headings: Grey 500 text (Issuer, Date of settlement, Yield, Units, Investment amount) */
 .rt th, .bs-thead, .bs-thead span, .m-switch { color: var(--text-subtle); }
 
 /* Phones: "+ Upload Holdings" in Blue 700 beside Overview */
@@ -1537,7 +1537,7 @@ table.hold-rt.hold-rt th:first-child, table.hold-rt.hold-rt td:first-child, tabl
 table.hold-rt.hold-rt th:last-child, table.hold-rt.hold-rt td:last-child, table.tpl-rt.tpl-rt th:last-child, table.tpl-rt.tpl-rt td:last-child { padding-left: 0; padding-right: 24px; text-align: left; }
 table.hold-rt.hold-rt th:nth-child(2), table.tpl-rt.tpl-rt th:nth-child(2) { width: 80px; }   /* Units: 40 + gap */
 table.hold-rt.hold-rt th:nth-child(3), table.tpl-rt.tpl-rt th:nth-child(3) { width: 96px; }   /* Yield: 56 + gap */
-table.hold-rt.hold-rt th:nth-child(4), table.tpl-rt.tpl-rt th:nth-child(4) { width: 168px; }  /* Date of investment: 128 + gap */
+table.hold-rt.hold-rt th:nth-child(4), table.tpl-rt.tpl-rt th:nth-child(4) { width: 168px; }  /* Date of settlement: 128 + gap */
 table.hold-rt.hold-rt th:nth-child(5), table.tpl-rt.tpl-rt th:nth-child(5) { width: 170px; }  /* Investment amount: 130 + gap */
 table.hold-rt.hold-rt th:nth-child(5):last-child, table.tpl-rt.tpl-rt th:nth-child(5):last-child { width: 154px; } /* 130 + edge */
 table.hold-rt.hold-rt th:nth-child(6) { width: 88px; }                                         /* edit / remove while editing */

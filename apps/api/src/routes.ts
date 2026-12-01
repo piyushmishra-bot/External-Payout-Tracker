@@ -373,7 +373,7 @@ export async function registerRoutes(app: FastifyInstance, c: Container) {
     return { ok: true };
   });
 
-  // "Add details": date of investment, units, invested amount and yield (same fields as Add manually).
+  // "Add details": date of settlement, units, invested amount and yield (same fields as Add manually).
   app.put(`${P}/holdings/:id/investment`, async (req) => {
     const u = userOf(req);
     const p = z.object({ id: z.string().uuid() }).parse(req.params);
